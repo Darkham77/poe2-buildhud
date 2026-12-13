@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PoE 2 HUD Dashboard — Motor Universal de Builds</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        poe: {
+                            bg: '#090b10',
+                            card: '#121620',
+                            cardInner: '#0d1018',
+                            border: '#232b3b',
+                            gold: '#dfcf99',
+                            emerald: '#10b981',
+                            violet: '#8b5cf6',
+                            crimson: '#ef4444',
+                            sky: '#38bdf8'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html {
+            font-size: clamp(13.5px, 0.82vw, 24px);
+        }
+        body {
+            background-color: #090b10;
+            color: #e2e8f0;
+        }
+        ::-webkit-scrollbar {
+            width: 0.35rem;
+            height: 0.35rem;
+        }
+        ::-webkit-scrollbar-track {
+            background: #090b10;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #232b3b;
+            border-radius: 0.25rem;
+        }
+        .gem-check:checked + span,
+        .gem-check:checked ~ span {
+            text-decoration: line-through;
+            opacity: 0.45;
+        }
+        .boss-check:checked + div {
+            text-decoration: line-through;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen xl:h-screen xl:overflow-hidden flex flex-col justify-between p-2.5 sm:p-3.5 2xl:p-5 gap-2 2xl:gap-3 select-none">
+
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-4 right-4 z-[70] transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 font-semibold text-xs border border-emerald-400/40">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+        <span id="toast-msg">Listo</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- HEADER SUPERIOR                                                       -->
+    <!-- ===================================================================== -->
+    <header class="bg-poe-card border border-poe-border rounded-2xl px-3.5 py-2 2xl:px-5 2xl:py-3 shadow-xl shrink-0">
+        <div class="flex flex-col xl:flex-row items-center justify-between gap-2">
+
+            <!-- Izquierda: Selector de Build + Link + Jefes -->
+            <div class="flex flex-col items-center xl:items-start gap-1.5 w-full xl:w-auto shrink-0">
+                <div class="flex flex-wrap items-center justify-center xl:justify-start gap-1.5">
+                    <div class="flex items-center gap-1 bg-poe-cardInner border border-poe-border rounded-xl p-1">
+                    <select id="build-selector" onchange="switchBuild(this.value)" class="bg-transparent text-xs font-extrabold text-white px-2 py-1 rounded-lg focus:outline-none cursor-pointer max-w-[13rem] truncate">
+                        <option value="" class="bg-poe-card text-slate-400">Sin builds cargadas</option>
+                    </select>
+                    <button type="button" id="btn-rename-build" onclick="openRenameModal()" class="hidden px-2 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-poe-gold transition cursor-pointer" title="Editar nombre de la build">
+                        ✏️
+                    </button>
+                    <button type="button" onclick="openImportModal()" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition cursor-pointer" title="Importar una nueva build desde JSON o copiar Prompt para IA">
+                        + Importar
+                    </button>
+                    <button type="button" id="btn-delete-build" onclick="openDeleteModal()" class="hidden px-2 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-red-950/70 text-slate-400 hover:text-red-300 transition cursor-pointer" title="Eliminar build actual">
+                        ✕
+                    </button>
+                </div>
+
+                <span id="build-badge" class="hidden px-2 py-1 text-[0.68rem] font-extrabold uppercase rounded-lg border"></span>
+
+                <a id="build-source-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition inline-flex items-center gap-1" title="Abrir guía original">
+                    <span id="build-source-label">Guía</span>
+                    <svg class="w-3 h-3 text-poe-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                </a>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center xl:justify-start gap-1.5">
+                <!-- Popover de Jefes Opcionales -->
+                <div class="relative" id="bonus-wrapper">
+                    <button type="button" onclick="toggleBonusPopover(event)" id="btn-bonus-popover" class="flex items-center gap-1.5 bg-poe-cardInner hover:bg-slate-800/90 border border-emerald-500/40 px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
+                        <span class="text-emerald-400">🏆 Jefes:</span>
+                        <span id="bonus-summary-text" class="text-white">Pas 0/12 • Esp 0/60 • Res 0/3</span>
+                        <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                    </button>
+
+                    <div id="bonus-popover" class="hidden fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto top-24 sm:top-full sm:mt-2 z-50 sm:w-[54rem] max-w-[95vw] bg-poe-card border-2 border-emerald-500/50 rounded-2xl p-4 shadow-2xl">
+                        <div class="flex items-center justify-between border-b border-poe-border pb-2 mb-3">
+                            <div>
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">Recompensas Permanentes — Pasá el mouse para ver el mapa oficial</h4>
+                                <p class="text-xs text-slate-400">Se guarda por build automáticamente. Clic afuera para cerrar.</p>
+                            </div>
+                            <button type="button" onclick="closeBonusPopover()" class="text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold cursor-pointer">✕</button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs max-h-[65vh] overflow-y-auto pr-1">
+                            <div class="bg-poe-cardInner border border-poe-border rounded-xl p-2.5 space-y-2">
+                                <span class="font-extrabold text-poe-gold block border-b border-poe-border pb-1">ACTO 1 • Ogham</span>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Sierraclara (Clearfell)">
+                                    <input type="checkbox" data-bonus="a1-beira" data-type="res" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Beira</strong> <span class="text-[0.65rem] text-slate-400">(Sierraclara)</span>: <span class="text-sky-300">+10% Cold</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Terrenos de caza (Hunting Grounds)">
+                                    <input type="checkbox" data-bonus="a1-crowbell" data-type="pas" data-val="2" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Cuervo Repicador</strong> <span class="text-[0.65rem] text-slate-400">(Terrenos de caza)</span>: <span class="text-emerald-300">+2 Pasivas</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Villafrey (Freythorn)">
+                                    <input type="checkbox" data-bonus="a1-king" data-type="esp" data-val="30" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Rey de las Nieblas</strong> <span class="text-[0.65rem] text-slate-400">(Villafrey)</span>: <span class="text-amber-300">+30 Espíritu</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Tierras de cultivo de Ogham (Ogham Farmlands)">
+                                    <input type="checkbox" data-bonus="a1-una" data-type="pas" data-val="2" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Laúd de Una</strong> <span class="text-[0.65rem] text-slate-400">(Tierras de cultivo)</span>: <span class="text-emerald-300">+2 Pasivas</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Mansión de Ogham (Ogham Manor)">
+                                    <input type="checkbox" data-bonus="a1-candle" data-type="vida" data-val="20" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Cirio / Candlemass</strong> <span class="text-[0.65rem] text-slate-400">(Mansión)</span>: <span class="text-rose-300">+20 Vida</span></div>
+                                </label>
+                            </div>
+
+                            <div class="bg-poe-cardInner border border-poe-border rounded-xl p-2.5 space-y-2">
+                                <span class="font-extrabold text-poe-gold block border-b border-poe-border pb-1">ACTO 2 • Vastiri</span>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Keth">
+                                    <input type="checkbox" data-bonus="a2-kabala" data-type="pas" data-val="2" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Kabala</strong> <span class="text-[0.65rem] text-slate-400">(Keth)</span>: <span class="text-emerald-300">+2 Pasivas</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Valle de los Titanes (Valley of the Titans)">
+                                    <input type="checkbox" data-bonus="a2-reliquias" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Medallón / Reliquias</strong> <span class="text-[0.65rem] text-slate-400">(Valle Titanes)</span>: <span class="text-violet-300">Charm Buff</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Deshar">
+                                    <input type="checkbox" data-bonus="a2-letter" data-type="pas" data-val="2" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Última Carta</strong> <span class="text-[0.65rem] text-slate-400">(Deshar)</span>: <span class="text-emerald-300">+2 Pasivas</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Agujas de Deshar (Spires of Deshar)">
+                                    <input type="checkbox" data-bonus="a2-sisters" data-type="res" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Hermanas Garukhan</strong> <span class="text-[0.65rem] text-slate-400">(Agujas Deshar)</span>: <span class="text-amber-300">+10% Light</span></div>
+                                </label>
+                            </div>
+
+                            <div class="bg-poe-cardInner border border-poe-border rounded-xl p-2.5 space-y-2">
+                                <span class="font-extrabold text-poe-gold block border-b border-poe-border pb-1">ACTO 3 • Utzaal</span>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Ruinas de la jungla (Jungle Ruins)">
+                                    <input type="checkbox" data-bonus="a3-silver" data-type="pas" data-val="2" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Puñoplateado</strong> <span class="text-[0.65rem] text-slate-400">(Ruinas jungla)</span>: <span class="text-emerald-300">+2 Pasivas</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Pantano de los Azak (Azak Bog)">
+                                    <input type="checkbox" data-bonus="a3-bog" data-type="esp" data-val="30" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Ignagduk</strong> <span class="text-[0.65rem] text-slate-400">(Pantano Azak)</span>: <span class="text-amber-300">+30 Espíritu</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Las criptas venenosas (Venom Crypts)">
+                                    <input type="checkbox" data-bonus="a3-venom" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Vial Venenoso</strong> <span class="text-[0.65rem] text-slate-400">(Criptas ven.)</span>: <span class="text-violet-300">Buff elegible</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Taller de máquinas (Jiquani's Machinarium)">
+                                    <input type="checkbox" data-bonus="a3-blackjaw" data-type="res" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Quijada Negra</strong> <span class="text-[0.65rem] text-slate-400">(Taller máq.)</span>: <span class="text-rose-300">+10% Fire</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Utzaal / Aggorat">
+                                    <input type="checkbox" data-bonus="a3-heart" data-type="pas" data-val="2" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Corazón Sacrificial</strong> <span class="text-[0.65rem] text-slate-400">(Aggorat)</span>: <span class="text-emerald-300">+2 Pasivas</span></div>
+                                </label>
+                            </div>
+
+                            <div class="bg-poe-cardInner border border-poe-border rounded-xl p-2.5 space-y-2">
+                                <span class="font-extrabold text-poe-gold block border-b border-poe-border pb-1">ACTO 4 • Ngamakanui</span>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Isla de Kin (Isle of Kin)">
+                                    <input type="checkbox" data-bonus="a4-kin" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Bestia Ciega</strong> <span class="text-[0.65rem] text-slate-400">(Isla de Kin)</span>: <span class="text-emerald-300">+2 Weapon Set</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Isla Whakapanu (Whakapanu Island)">
+                                    <input type="checkbox" data-bonus="a4-whaka" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Gran Blanco</strong> <span class="text-[0.65rem] text-slate-400">(Whakapanu)</span>: <span class="text-violet-300">Buff Defensa</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Prisión Abandonada (Abandoned Prison)">
+                                    <input type="checkbox" data-bonus="a4-prison" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Diosa Justicia</strong> <span class="text-[0.65rem] text-slate-400">(Prisión Aband.)</span>: <span class="text-sky-300">+30% Flasks</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Salas de los Muertos (Halls of the Dead)">
+                                    <input type="checkbox" data-bonus="a4-halls" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Pruebas Karui</strong> <span class="text-[0.65rem] text-slate-400">(Salas Muertos)</span>: <span class="text-amber-300">+5% Res / Stats</span></div>
+                                </label>
+                                <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Ojo de Hinekora (Eye of Hinekora)">
+                                    <input type="checkbox" data-bonus="a4-hinekora" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
+                                    <div><strong class="text-white">Ojo de Hinekora</strong> <span class="text-[0.65rem] text-slate-400">(Prueba Ancestros)</span>: <span class="text-emerald-300">+5% Maná / +2 Set</span></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botón Guía Rápida & Misiones -->
+                <button type="button" onclick="openGuideModal('quests')" class="flex items-center gap-1 bg-poe-cardInner hover:bg-slate-800/90 border border-poe-gold/40 px-2.5 py-1.5 rounded-xl text-xs font-bold text-poe-gold transition cursor-pointer" title="Guía paso a paso de Misiones (Actos 1–4) y Tips para nuevos jugadores">
+                    <span>🗺️ Misiones & Tips</span>
+                </button>
+                </div>
+            </div>
+
+            <!-- Centro: Pestañas de Variantes + Nivel PJ -->
+            <div id="center-controls" class="hidden flex-col items-center justify-center gap-1 min-w-0">
+                <div class="flex flex-wrap items-center justify-center bg-poe-cardInner border border-poe-border rounded-xl p-1 gap-0.5" id="variant-tabs"></div>
+
+                <div id="level-box" class="flex items-center gap-2 bg-poe-cardInner border-2 border-sky-500/60 rounded-xl px-2.5 py-0.5 shadow-inner">
+                    <button type="button" onclick="changeLevel(-1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-black text-base flex items-center justify-center border border-slate-600 transition cursor-pointer" title="Bajar 1 nivel (Tecla -)">−</button>
+                    <div class="text-center min-w-[4.2rem]">
+                        <span class="block text-[0.55rem] font-extrabold uppercase tracking-widest text-slate-400">Nivel PJ</span>
+                        <span id="char-level-display" class="text-lg 2xl:text-xl font-black text-white leading-none">1</span>
+                        <span id="next-milestone-tag" class="block text-[0.55rem] font-bold text-poe-gold leading-tight"></span>
+                    </div>
+                    <button type="button" id="btn-lvl-up" onclick="changeLevel(1)" class="w-7 h-7 rounded-lg bg-sky-600 hover:bg-sky-500 active:scale-95 text-white font-black text-base flex items-center justify-center border border-sky-400/50 transition cursor-pointer" title="Subir 1 nivel (Tecla +)">+</button>
+                </div>
+            </div>
+
+            <!-- Derecha: Regex + Exportar + Reset -->
+            <div class="flex items-center justify-center xl:justify-end gap-1.5 w-full xl:w-auto">
+                <div id="regex-buttons" class="hidden items-center gap-1.5">
+                    <button type="button" id="btn-regex-strict" onclick="copyRegex('strict')" class="bg-poe-gold/20 hover:bg-poe-gold/30 text-poe-gold border border-poe-gold/40 px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1 cursor-pointer shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                        <span>Regex</span>
+                    </button>
+                    <button type="button" id="btn-regex-broad" onclick="copyRegex('broad')" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 px-2 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer shrink-0">
+                        +Amplio
+                    </button>
+                </div>
+
+                <button type="button" id="btn-export-json" onclick="downloadCurrentBuild()" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="Guardar build actual como .json">
+                    💾 Guardar
+                </button>
+                <button type="button" id="btn-export-pack" onclick="downloadAllBuildsPack()" class="hidden bg-slate-800 hover:bg-slate-700 text-poe-gold border border-slate-700 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="Exportar TODAS tus builds en un solo archivo .json para compartir con amigos">
+                    📦 Pack
+                </button>
+                <button type="button" id="btn-reset-progress" onclick="resetProgress()" class="hidden bg-slate-800/80 hover:bg-red-950/60 text-slate-400 hover:text-red-300 border border-slate-700 hover:border-red-800 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="Reiniciar Nivel, Gemas y Jefes de esta build">
+                    Reset
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- PANTALLA DE BIENVENIDA (CUANDO NO HAY BUILDS CARGADAS)                -->
+    <!-- ===================================================================== -->
+    <main id="empty-state" class="flex-1 flex items-center justify-center min-h-0">
+        <div class="max-w-2xl w-full bg-poe-card border border-poe-border rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-5">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-poe-gold/15 text-poe-gold border border-poe-gold/30 text-xs font-extrabold uppercase tracking-wider">
+                PoE 2 • Motor Universal de 1 Pantalla
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight">Tu HUD de Builds está listo</h1>
+            <p class="text-sm text-slate-300 leading-relaxed">
+                Este tablero está limpio, sin guías pre-cargadas. Para sumar cualquier guía de <strong>Mobalytics</strong> sin errores de formato ni alucinaciones:
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left text-xs">
+                <div class="p-3.5 rounded-2xl bg-poe-cardInner border border-poe-border">
+                    <span class="font-extrabold text-poe-gold block mb-1">1. Copiá el Prompt</span>
+                    <span class="text-slate-400">Hacé clic en <em>+ Importar</em> y copiá el Prompt Maestro con el esquema exacto.</span>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-poe-cardInner border border-poe-border">
+                    <span class="font-extrabold text-sky-300 block mb-1">2. Pasale la Guía a Gemini</span>
+                    <span class="text-slate-400">Adjuntale el HTML guardado (<kbd class="px-1 py-0.5 bg-slate-800 rounded">Ctrl+S</kbd> en Mobalytics) o el link + el prompt.</span>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-poe-cardInner border border-poe-border">
+                    <span class="font-extrabold text-emerald-300 block mb-1">3. Pegá el JSON</span>
+                    <span class="text-slate-400">El motor valida todo, genera los tabs y lo guarda en tu navegador.</span>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button type="button" onclick="openImportModal()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-poe-bg font-black text-sm transition cursor-pointer shadow-lg">
+                    + Importar Build / Ver Prompt
+                </button>
+                <button type="button" onclick="loadDemoTemplate()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold text-sm transition cursor-pointer">
+                    Cargar Plantilla Demo (Test)
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- HUD ACTIVO (OCULTO HASTA QUE HAYA UNA BUILD SELECCIONADA)             -->
+    <!-- ===================================================================== -->
+    <div id="hud-wrapper" class="hidden flex-1 flex flex-col justify-between gap-2 2xl:gap-3 min-h-0">
+
+        <!-- FILA 2: ALERTA INTELIGENTE -->
+        <div id="level-alert-banner" class="bg-gradient-to-r from-sky-950/50 via-poe-card to-sky-950/40 border-2 border-sky-500/50 rounded-2xl px-4 py-2 2xl:px-5 2xl:py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0 shadow-lg">
+            <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                <span id="alert-badge" class="px-2.5 py-0.5 rounded-md text-xs font-black uppercase tracking-wider bg-sky-400 text-poe-bg shrink-0">LVL 1</span>
+                <p id="alert-text" class="text-xs sm:text-sm text-white font-medium leading-snug"></p>
+            </div>
+            <div class="flex items-center gap-2 text-xs bg-black/40 px-3 py-1 rounded-lg border border-poe-border shrink-0 self-start sm:self-center">
+                <span class="text-slate-400">Arma:</span>
+                <span id="target-weapon-text" class="font-extrabold text-poe-gold"></span>
+            </div>
+        </div>
+
+        <!-- FILA 3: GRILLA CENTRAL 3 COLUMNAS -->
+        <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 2xl:gap-3.5 min-h-0">
+
+            <!-- COLUMNA 1: SKILLS + SUPPORTS -->
+            <section class="lg:col-span-4 bg-poe-card border border-poe-border rounded-2xl p-3 2xl:p-4 flex flex-col justify-between min-h-0 gap-2">
+                <div id="variant-gems-section" class="flex flex-col flex-1 min-h-0">
+                    <div class="flex items-center justify-between border-b border-poe-border pb-1.5 mb-1.5 shrink-0 gap-1">
+                        <h2 id="variant-gems-title" class="text-xs font-extrabold uppercase tracking-wider text-sky-300 flex items-center gap-1.5 truncate"></h2>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" id="btn-gem-sort-mode" onclick="toggleGemSortMode()" class="text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition cursor-pointer" title="Alternar entre orden de obtención y prioridad para subir de nivel">Orden: Obtener</button>
+                            <span id="variant-spirit-req" class="hidden text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-amber-500/20 text-poe-gold border border-amber-500/40" title="Spirit necesario para auras de esta etapa"></span>
+                            <span id="variant-attr-req" class="text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700"></span>
+                            <span id="variant-gems-counter" class="text-xs font-bold text-slate-400">0/0</span>
+                        </div>
+                    </div>
+                    <div id="variant-gems-container" class="flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1"></div>
+                </div>
+
+                <div class="flex flex-col flex-1 min-h-0 pt-2 border-t border-poe-border">
+                    <div class="flex items-center justify-between pb-1 mb-1 shrink-0">
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+                            <span>🔮</span> Orden Uncut SUPPORT Gems
+                        </h3>
+                        <span id="variant-supports-counter" class="text-xs font-bold text-slate-400">0/0</span>
+                    </div>
+                    <div id="variant-supports-container" class="flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1"></div>
+                </div>
+
+                <div id="variant-gem-priority-footer" class="pt-1.5 border-t border-poe-border text-[0.68rem] text-slate-300 shrink-0 leading-tight"></div>
+            </section>
+
+            <!-- COLUMNA 2: NOTAS DE LA VARIANTE -->
+            <section class="lg:col-span-4 bg-poe-card border border-poe-gold/40 rounded-2xl p-3 2xl:p-4 flex flex-col justify-between min-h-0">
+                <div id="variant-gems-section" class="flex flex-col flex-1 min-h-0">
+                    <div class="flex items-center justify-between border-b border-poe-border pb-1.5 mb-2 shrink-0">
+                        <h2 id="variant-notes-title" class="text-xs font-extrabold uppercase tracking-wider text-poe-gold flex items-center gap-1.5 truncate"></h2>
+                        <span id="build-author-badge" class="text-[0.65rem] font-bold px-2 py-0.5 rounded bg-poe-gold/15 text-poe-gold shrink-0"></span>
+                    </div>
+                    <div id="variant-notes-container" class="flex-1 flex flex-col justify-between gap-2 overflow-y-auto pr-1"></div>
+                </div>
+                <div id="build-critical-warning" class="mt-2 pt-1.5 border-t border-poe-border text-[0.68rem] text-rose-300 shrink-0"></div>
+            </section>
+
+            <!-- COLUMNA 3: ROTACIÓN + EQUIPO + ASCENDENCIA -->
+            <section class="lg:col-span-4 flex flex-col gap-2 2xl:gap-3 min-h-0">
+                <div id="rotation-card" class="bg-poe-card border border-sky-500/40 rounded-2xl p-3 2xl:p-3.5 shrink-0">
+                    <div class="flex items-center justify-between border-b border-poe-border pb-1 mb-1.5">
+                        <h2 id="variant-rotation-title" class="text-xs font-extrabold uppercase tracking-wider text-sky-300 flex items-center gap-1.5"></h2>
+                    </div>
+                    <div class="space-y-1.5 text-xs">
+                        <div class="p-2 2xl:p-2.5 rounded-xl bg-poe-cardInner border border-emerald-500/30">
+                            <span class="text-[0.62rem] xl:text-xs font-extrabold uppercase text-emerald-400 block mb-0.5">Limpiar Packs (Clear):</span>
+                            <div id="variant-clear-rotation" class="text-xs xl:text-sm font-bold text-slate-200 leading-snug"></div>
+                        </div>
+                        <div class="p-2 2xl:p-2.5 rounded-xl bg-poe-cardInner border border-rose-500/30">
+                            <span class="text-[0.62rem] xl:text-xs font-extrabold uppercase text-rose-400 block mb-0.5">Jefes (Single Target):</span>
+                            <div id="variant-boss-rotation" class="text-xs xl:text-sm font-bold text-slate-200 leading-snug"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex-1 bg-poe-card border border-poe-border rounded-2xl p-3 2xl:p-3.5 flex flex-col justify-between min-h-0 overflow-y-auto">
+                    <div class="flex-1 flex flex-col min-h-0">
+                        <h2 class="text-xs font-extrabold uppercase tracking-wider text-white border-b border-poe-border pb-1 mb-1.5 flex items-center gap-1.5 shrink-0">
+                            <span>⚔️</span> Prioridad de Equipo & Jewels
+                        </h2>
+                        <div id="variant-gear-box" class="flex-1 flex flex-col justify-between gap-1.5"></div>
+                    </div>
+
+                    <div class="mt-2 pt-1.5 border-t border-poe-border text-[0.68rem] shrink-0">
+                        <span id="asc-title" class="font-extrabold uppercase text-sky-300 block mb-1">⚡ Ascendencia (Orden Trials):</span>
+                        <div id="asc-grid" class="grid grid-cols-2 gap-1.5 text-slate-300 font-semibold"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL IMPORTAR BUILD (PROMPT MAESTRO + VALIDADOR JSON)                -->
+    <!-- ===================================================================== -->
+    <div id="import-modal" class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-poe-card border border-poe-border rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-poe-border">
+                <div>
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider">Importar Build desde Mobalytics (JSON)</h3>
+                    <p class="text-xs text-slate-400">Copiá el Prompt Maestro, dáselo a Gemini junto con la guía y pegá el JSON resultante.</p>
+                </div>
+                <button type="button" onclick="closeImportModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+                <!-- Paso 1: Script Extractor Mobalytics -->
+                <div class="bg-poe-cardInner border border-sky-500/40 rounded-xl p-3.5 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-extrabold text-sky-300 uppercase">Paso 1 — Extraer TODAS las variantes de Mobalytics</span>
+                        <button type="button" onclick="copyExtractorScript()" class="px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-poe-bg font-extrabold transition cursor-pointer">
+                            ⚡ Copiar Script para Consola (F12)
+                        </button>
+                    </div>
+                    <p class="text-slate-300 leading-relaxed">
+                        Abrí la guía en Mobalytics, apretá <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">F12</kbd> → pestaña <strong>Console</strong> → pegá el script y apretá <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">Enter</kbd> (si Chrome pide confirmación, escribí <code class="text-amber-300">allow pasting</code>). Recorre todas las pestañas solo y te descarga <strong>mobalytics-build-completa.txt</strong> con textos e iconos.
+                    </p>
+                </div>
+
+                <!-- Paso 2: Prompt Maestro -->
+                <div class="bg-poe-cardInner border border-poe-gold/40 rounded-xl p-3.5 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-extrabold text-poe-gold uppercase">Paso 2 — Copiar Prompt Maestro para Gemini</span>
+                        <button type="button" onclick="copyMasterPrompt()" class="px-3 py-1.5 rounded-lg bg-poe-gold hover:bg-amber-200 text-poe-bg font-extrabold transition cursor-pointer">
+                            📋 Copiar Prompt Maestro
+                        </button>
+                    </div>
+                    <p class="text-slate-300 leading-relaxed">
+                        Pegale el Prompt Maestro a Gemini y adjuntale el archivo <strong>mobalytics-build-completa.txt</strong> que descargó el script.
+                    </p>
+                </div>
+
+                <!-- Paso 3: Pegar JSON o Cargar Archivo -->
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label for="json-input" class="font-extrabold text-emerald-300 uppercase">Paso 3 — Pegar JSON o cargar archivo .json</label>
+                        <div class="flex items-center gap-2">
+                            <label class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold cursor-pointer">
+                                📂 Abrir .json
+                                <input type="file" id="json-file-input" accept=".json,application/json" onchange="loadBuildFile(event)" class="hidden">
+                            </label>
+                            <button type="button" onclick="document.getElementById('json-input').value=''" class="text-slate-400 hover:text-white underline cursor-pointer">Limpiar</button>
+                        </div>
+                    </div>
+                    <textarea id="json-input" rows="8" placeholder='Pegá acá el bloque JSON { "id": "...", "name": "...", "variants": [...] }' class="w-full bg-poe-cardInner border border-poe-border focus:border-emerald-500 rounded-xl p-3 text-slate-200 font-mono text-[0.72rem] focus:outline-none"></textarea>
+                    <div id="json-error-box" class="hidden p-3 rounded-xl bg-red-950/60 border border-red-500/50 text-red-200 font-semibold"></div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-poe-border flex items-center justify-end gap-2 bg-poe-cardInner">
+                <button type="button" onclick="closeImportModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer">Cancelar</button>
+                <button type="button" onclick="importBuildFromTextarea()" class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-poe-bg font-black text-xs cursor-pointer shadow">Validar y Cargar Build</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL RENOMBRAR BUILD                                                 -->
+    <!-- ===================================================================== -->
+    <div id="rename-modal" class="hidden fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-poe-card border border-poe-border rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black text-white uppercase tracking-wider">Editar Nombre de la Build</h3>
+                <button type="button" onclick="closeRenameModal()" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+            <input type="text" id="rename-input" maxlength="60" placeholder="Nuevo nombre de la build" onkeydown="if(event.key==='Enter') confirmRenameBuild()" class="w-full bg-poe-cardInner border border-poe-border focus:border-poe-gold rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none">
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeRenameModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer">Cancelar</button>
+                <button type="button" onclick="confirmRenameBuild()" class="px-4 py-2 rounded-xl bg-poe-gold hover:bg-amber-200 text-poe-bg font-black text-xs cursor-pointer">Guardar Nombre</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL GUÍA RÁPIDA & MISIONES DE CAMPAÑA (ACTOS 1–4)                   -->
+    <!-- ===================================================================== -->
+    <div id="guide-modal" class="hidden fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-poe-card border border-poe-gold/50 rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-poe-border">
+                <div class="flex items-center gap-2">
+                    <button type="button" id="g-tab-quests" onclick="switchGuideTab('quests')" class="px-3 py-1.5 rounded-lg text-xs font-black bg-poe-gold text-poe-bg cursor-pointer">🗺️ Ruta de Misiones (Actos 1–4)</button>
+                    <button type="button" id="g-tab-tips" onclick="switchGuideTab('tips')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white cursor-pointer">💡 Tips para Nuevos Jugadores</button>
+                </div>
+                <button type="button" onclick="closeGuideModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+
+            <!-- Pestaña 1: Ruta de Misiones -->
+            <div id="guide-pane-quests" class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3 text-xs">
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="selectGuideAct(1)" id="act-btn-1" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-500 text-poe-bg cursor-pointer">Acto 1 (Ogham)</button>
+                    <button type="button" onclick="selectGuideAct(2)" id="act-btn-2" class="px-3 py-1.5 rounded-lg font-bold bg-slate-800 text-slate-300 cursor-pointer">Acto 2 (Vastiri)</button>
+                    <button type="button" onclick="selectGuideAct(3)" id="act-btn-3" class="px-3 py-1.5 rounded-lg font-bold bg-slate-800 text-slate-300 cursor-pointer">Acto 3 (Utzaal)</button>
+                    <button type="button" onclick="selectGuideAct(4)" id="act-btn-4" class="px-3 py-1.5 rounded-lg font-bold bg-slate-800 text-slate-300 cursor-pointer">Acto 4 (Islas Karui)</button>
+                </div>
+                <div id="guide-act-content" class="space-y-2"></div>
+            </div>
+
+            <!-- Pestaña 2: Tips para Nuevos -->
+            <div id="guide-pane-tips" class="hidden p-4 sm:p-5 overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="p-3.5 rounded-xl bg-poe-cardInner border border-poe-border space-y-1.5">
+                    <strong class="text-poe-gold block text-sm">🏪 1. Cómo usar el Regex en Vendedores</strong>
+                    <p class="text-slate-300 leading-relaxed">Cada vez que subís de nivel se renuevan las tiendas del pueblo. Hacé clic en <strong>Regex</strong> arriba, abrí la tienda en el juego, apretá <kbd class="px-1 py-0.5 bg-slate-800 rounded">Ctrl + F</kbd> y pegalo (<kbd class="px-1 py-0.5 bg-slate-800 rounded">Ctrl + V</kbd>). Todo lo que sirve se ilumina solo.</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-poe-cardInner border border-poe-border space-y-1.5">
+                    <strong class="text-sky-300 block text-sm">🔒 2. Weapon Set I y Set II</strong>
+                    <p class="text-slate-300 leading-relaxed">En la pestaña de inventario podés equipar un arma principal en <strong>Set I</strong> y otra distinta en <strong>Set II</strong>. Si usás la misma arma en ambos sets, hacé clic derecho en el ícono de Set I/II sobre el arma para bloquearla. Luego en la flechita de cada Skill (tecla G) elegís con qué Set se castea.</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-poe-cardInner border border-poe-border space-y-1.5">
+                    <strong class="text-purple-300 block text-sm">💎 3. Uncut Gems y Jeweller's Orbs</strong>
+                    <p class="text-slate-300 leading-relaxed">Las <strong>Uncut Skill Gems</strong> crean o suben de nivel tus habilidades; las <strong>Support Gems</strong> no suben de nivel y se ponen según la columna <em>Orden Uncut Support Gems</em>. Para agregar más huecos a una skill usá <strong>Lesser / Greater Jeweller's Orbs</strong>.</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-poe-cardInner border border-poe-border space-y-1.5">
+                    <strong class="text-emerald-300 block text-sm">🛡️ 4. Regla de Oro de Supervivencia</strong>
+                    <p class="text-slate-300 leading-relaxed">Priorizá <strong>Movement Speed</strong> en botas siempre. Antes de terminar la campaña, intentá llevar tus 3 resistencias elementales (Fuego, Frío, Rayo) cerca del <strong>75%</strong> y actualizá tus Life/Mana Flasks al nivel de tu zona.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL CONFIRMAR ELIMINACIÓN                                           -->
+    <!-- ===================================================================== -->
+    <div id="delete-modal" class="hidden fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-poe-card border border-red-500/50 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black text-rose-300 uppercase tracking-wider">Eliminar Build</h3>
+                <button type="button" onclick="closeDeleteModal()" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                ¿Estás seguro de que querés eliminar <strong id="delete-build-name" class="text-white"></strong>? Se borrará también su progreso guardado.
+            </p>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer">Cancelar</button>
+                <button type="button" onclick="confirmDeleteBuild()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs cursor-pointer">Sí, eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================
+        // TEMAS POR COLOR + UTILIDADES DE SEGURIDAD HTML
+        // =====================================================================
+        const THEME_STYLES = {
+            sky: {
+                badge: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+                tabActive: 'bg-sky-400 text-poe-bg shadow',
+                levelBorder: 'border-sky-500/60',
+                levelBtn: 'bg-sky-600 hover:bg-sky-500 border-sky-400/50',
+                banner: 'from-sky-950/50 via-poe-card to-sky-950/40 border-sky-500/50',
+                heading: 'text-sky-300',
+                rotBorder: 'border-sky-500/40',
+                accent: 'accent-sky-400'
+            },
+            amber: {
+                badge: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+                tabActive: 'bg-amber-400 text-poe-bg shadow',
+                levelBorder: 'border-amber-500/60',
+                levelBtn: 'bg-amber-600 hover:bg-amber-500 border-amber-400/50',
+                banner: 'from-amber-950/50 via-poe-card to-amber-950/40 border-amber-500/50',
+                heading: 'text-amber-300',
+                rotBorder: 'border-amber-500/40',
+                accent: 'accent-amber-400'
+            },
+            emerald: {
+                badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+                tabActive: 'bg-emerald-500 text-poe-bg shadow',
+                levelBorder: 'border-emerald-500/60',
+                levelBtn: 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400/50',
+                banner: 'from-emerald-950/50 via-poe-card to-emerald-950/40 border-emerald-500/50',
+                heading: 'text-emerald-300',
+                rotBorder: 'border-emerald-500/40',
+                accent: 'accent-emerald-500'
+            },
+            violet: {
+                badge: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
+                tabActive: 'bg-poe-gold text-poe-bg shadow',
+                levelBorder: 'border-poe-gold/60',
+                levelBtn: 'bg-violet-600 hover:bg-violet-500 border-violet-400/50',
+                banner: 'from-violet-950/50 via-poe-card to-violet-950/40 border-poe-gold/50',
+                heading: 'text-violet-300',
+                rotBorder: 'border-violet-500/40',
+                accent: 'accent-violet-400'
+            },
+            rose: {
+                badge: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
+                tabActive: 'bg-rose-400 text-poe-bg shadow',
+                levelBorder: 'border-rose-500/60',
+                levelBtn: 'bg-rose-600 hover:bg-rose-500 border-rose-400/50',
+                banner: 'from-rose-950/50 via-poe-card to-rose-950/40 border-rose-500/50',
+                heading: 'text-rose-300',
+                rotBorder: 'border-rose-500/40',
+                accent: 'accent-rose-400'
+            }
+        };
+
+        const COLOR_BADGES = {
+            emerald: 'bg-emerald-500/15 text-emerald-300',
+            sky: 'bg-sky-500/15 text-sky-300',
+            amber: 'bg-amber-500/15 text-amber-300',
+            rose: 'bg-rose-500/15 text-rose-300',
+            gold: 'bg-amber-500/20 text-poe-gold',
+            purple: 'bg-purple-500/20 text-purple-300'
+        };
+
+        const GEM_FILLS = {
+            emerald: '#34d399',
+            sky: '#38bdf8',
+            amber: '#fbbf24',
+            rose: '#f87171',
+            gold: '#dfcf99',
+            purple: '#c084fc'
+        };
+
+        function escapeHtml(str) {
+            return String(str ?? '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[m]);
+        }
+
+        // Permite únicamente etiquetas inline seguras de formato (strong, em, u, br, span)
+        function sanitizeRichText(html) {
+            const div = document.createElement('div');
+            div.innerHTML = String(html ?? '');
+            const allowed = new Set(['STRONG', 'B', 'EM', 'I', 'U', 'BR', 'SPAN']);
+            const walk = (node) => {
+                [...node.childNodes].forEach(child => {
+                    if (child.nodeType === 1) {
+                        if (!allowed.has(child.tagName)) {
+                            child.replaceWith(document.createTextNode(child.textContent));
+                        } else {
+                            const cls = child.getAttribute('class');
+                            [...child.attributes].forEach(a => child.removeAttribute(a.name));
+                            if (cls && child.tagName === 'SPAN') child.setAttribute('class', cls);
+                            walk(child);
+                        }
+                    }
+                });
+            };
+            walk(div);
+            return div.innerHTML;
+        }
+
+        // =====================================================================
+        // ESTADO GLOBAL PERSISTIDO EN LOCALSTORAGE
+        // =====================================================================
+        const STORAGE_KEY = 'poe2_universal_hud_v1';
+        let appState = {
+            builds: {},       // { [buildId]: BuildJSON }
+            activeBuildId: '',
+            progress: {}      // { [buildId]: { level, variantId, gems:{}, supports:{}, bonuses:{} } }
+        };
+
+        function loadAppState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        appState = {
+                            builds: parsed.builds || {},
+                            activeBuildId: parsed.activeBuildId || '',
+                            progress: parsed.progress || {}
+                        };
+                    }
+                }
+            } catch (e) {
+                console.error(e);
+            }
+            renderApp();
+        }
+
+        function saveAppState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function getCurrentBuild() {
+            return appState.builds[appState.activeBuildId] || null;
+        }
+
+        function getCurrentProgress() {
+            const b = getCurrentBuild();
+            if (!b) return null;
+            if (!appState.progress[b.id]) {
+                appState.progress[b.id] = {
+                    level: 1,
+                    variantId: b.variants[0]?.id || '',
+                    gems: {},
+                    supports: {},
+                    bonuses: {}
+                };
+            }
+            return appState.progress[b.id];
+        }
+
+        // =====================================================================
+        // VALIDACIÓN ESTRICTA DE JSON DE BUILD
+        // =====================================================================
+        function validateBuildJSON(data) {
+            const errors = [];
+            if (!data || typeof data !== 'object' || Array.isArray(data)) {
+                return ['El JSON raíz debe ser un objeto { ... }.'];
+            }
+            const reqStrings = ['id', 'name', 'classBadge', 'author'];
+            reqStrings.forEach(k => {
+                if (typeof data[k] !== 'string' || !data[k].trim()) {
+                    errors.push(`Falta el campo de texto obligatorio "${k}".`);
+                }
+            });
+            if (!['sky', 'amber', 'emerald', 'violet', 'rose'].includes(data.theme)) {
+                errors.push('"theme" debe ser uno de: "sky", "amber", "emerald", "violet", "rose".');
+            }
+            if (!Array.isArray(data.ascendancy) || data.ascendancy.length < 1 || data.ascendancy.length > 4) {
+                errors.push('"ascendancy" debe ser un array de 1 a 4 pasos ({ order, name, note }).');
+            }
+            if (!Array.isArray(data.variants) || data.variants.length === 0) {
+                errors.push('"variants" debe ser un array con al menos 1 variante.');
+            } else {
+                data.variants.forEach((v, idx) => {
+                    const p = `Variante #${idx + 1} (${v.tabLabel || v.id || 'sin nombre'})`;
+                    if (!v.id || !v.tabLabel || !v.title) errors.push(`${p}: faltan id, tabLabel o title.`);
+                    if (typeof v.minLevel !== 'number' || typeof v.maxLevel !== 'number') {
+                        errors.push(`${p}: minLevel y maxLevel deben ser números.`);
+                    }
+                    if (!Array.isArray(v.gems) || v.gems.length === 0) errors.push(`${p}: falta array "gems".`);
+                    if (!Array.isArray(v.supports)) errors.push(`${p}: falta array "supports".`);
+                    if (!Array.isArray(v.notes) || v.notes.length === 0) errors.push(`${p}: falta array "notes".`);
+                    if (!Array.isArray(v.gear) || v.gear.length === 0) errors.push(`${p}: falta array "gear".`);
+                    if (!v.clearRotation || !v.bossRotation) errors.push(`${p}: faltan clearRotation o bossRotation.`);
+                });
+            }
+            return errors;
+        }
+
+        // =====================================================================
+        // RENDERIZADO PRINCIPAL
+        // =====================================================================
+        function renderApp() {
+            const buildIds = Object.keys(appState.builds);
+            const selector = document.getElementById('build-selector');
+
+            if (buildIds.length === 0) {
+                selector.innerHTML = '<option value="" class="bg-poe-card text-slate-400">Sin builds cargadas</option>';
+                document.getElementById('empty-state').classList.remove('hidden');
+                document.getElementById('hud-wrapper').classList.add('hidden');
+                document.getElementById('center-controls').classList.add('hidden');
+                document.getElementById('center-controls').classList.remove('flex');
+                document.getElementById('build-badge').classList.add('hidden');
+                document.getElementById('build-source-link').classList.add('hidden');
+                document.getElementById('btn-rename-build').classList.add('hidden');
+                document.getElementById('btn-delete-build').classList.add('hidden');
+                document.getElementById('regex-buttons').classList.add('hidden');
+                document.getElementById('regex-buttons').classList.remove('flex');
+                document.getElementById('btn-export-json').classList.add('hidden');
+                document.getElementById('btn-export-pack').classList.add('hidden');
+                document.getElementById('btn-reset-progress').classList.add('hidden');
+                renderBonuses({});
+                return;
+            }
+
+            if (!appState.builds[appState.activeBuildId]) {
+                appState.activeBuildId = buildIds[0];
+            }
+
+            selector.innerHTML = buildIds.map(id => {
+                const b = appState.builds[id];
+                return `<option value="${escapeHtml(id)}" class="bg-poe-card text-white">${escapeHtml(b.name)}</option>`;
+            }).join('');
+            selector.value = appState.activeBuildId;
+
+            document.getElementById('empty-state').classList.add('hidden');
+            document.getElementById('hud-wrapper').classList.remove('hidden');
+            document.getElementById('center-controls').classList.remove('hidden');
+            document.getElementById('center-controls').classList.add('flex');
+            document.getElementById('btn-rename-build').classList.remove('hidden');
+            document.getElementById('btn-delete-build').classList.remove('hidden');
+            document.getElementById('btn-export-json').classList.remove('hidden');
+            document.getElementById('btn-export-pack').classList.remove('hidden');
+            document.getElementById('btn-reset-progress').classList.remove('hidden');
+
+            const build = getCurrentBuild();
+            const prog = getCurrentProgress();
+            const theme = THEME_STYLES[build.theme] || THEME_STYLES.sky;
+
+            // Badge y link fuente
+            const badge = document.getElementById('build-badge');
+            badge.textContent = build.classBadge;
+            badge.className = `px-2 py-1 text-[0.68rem] font-extrabold uppercase rounded-lg border ${theme.badge}`;
+
+            const srcLink = document.getElementById('build-source-link');
+            if (build.sourceUrl) {
+                srcLink.href = build.sourceUrl;
+                document.getElementById('build-source-label').textContent = build.sourceDate || 'Guía';
+                srcLink.classList.remove('hidden');
+            } else {
+                srcLink.classList.add('hidden');
+            }
+
+            // Regex buttons
+            const regexWrap = document.getElementById('regex-buttons');
+            if (build.regexStrict || build.regexBroad) {
+                regexWrap.classList.remove('hidden');
+                regexWrap.classList.add('flex');
+                document.getElementById('btn-regex-strict').classList.toggle('hidden', !build.regexStrict);
+                document.getElementById('btn-regex-broad').classList.toggle('hidden', !build.regexBroad);
+            } else {
+                regexWrap.classList.add('hidden');
+                regexWrap.classList.remove('flex');
+            }
+
+            // Aplicar tema visual
+            document.getElementById('level-box').className = `flex items-center gap-2 bg-poe-cardInner border-2 ${theme.levelBorder} rounded-xl px-2.5 py-0.5 shadow-inner`;
+            document.getElementById('btn-lvl-up').className = `w-7 h-7 rounded-lg ${theme.levelBtn} active:scale-95 text-white font-black text-base flex items-center justify-center border transition cursor-pointer`;
+            document.getElementById('level-alert-banner').className = `bg-gradient-to-r ${theme.banner} border-2 rounded-2xl px-4 py-2 2xl:px-5 2xl:py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0 shadow-lg`;
+            document.getElementById('rotation-card').className = `bg-poe-card border ${theme.rotBorder} rounded-2xl p-3 2xl:p-3.5 shrink-0`;
+            document.getElementById('variant-gems-title').className = `text-xs font-extrabold uppercase tracking-wider ${theme.heading} flex items-center gap-1.5 truncate`;
+            document.getElementById('variant-rotation-title').className = `text-xs font-extrabold uppercase tracking-wider ${theme.heading} flex items-center gap-1.5`;
+            document.getElementById('asc-title').className = `font-extrabold uppercase ${theme.heading} block mb-1`;
+
+            // Renderizar checkboxes de jefes según progreso
+            document.querySelectorAll('.boss-check').forEach(cb => {
+                cb.checked = !!(prog.bonuses && prog.bonuses[cb.dataset.bonus]);
+            });
+            renderBonuses(prog.bonuses || {});
+
+            // Renderizar Ascendencia y Notas fijas
+            document.getElementById('build-author-badge').textContent = build.author;
+            document.getElementById('build-critical-warning').innerHTML = build.criticalWarning
+                ? sanitizeRichText(build.criticalWarning)
+                : '<strong>💡 Tip:</strong> Revisá las resistencias al 75% antes de entrar a Waystones.';
+
+            document.getElementById('asc-grid').innerHTML = build.ascendancy.map(a => `
+                <div class="px-2 py-1 rounded bg-poe-cardInner border border-poe-border leading-tight">
+                    <div>${escapeHtml(a.order)} <span class="text-poe-gold font-bold">${escapeHtml(a.name)}</span></div>
+                    ${a.note ? `<div class="text-[0.6rem] text-slate-400 font-normal mt-0.5">${escapeHtml(a.note)}</div>` : ''}
+                </div>
+            `).join('');
+
+            renderVariantTabs(build, prog, theme);
+            renderLevelAlert(build, prog);
+            renderVariantContent(build, prog, theme);
+        }
+
+        function renderVariantTabs(build, prog, theme) {
+            const container = document.getElementById('variant-tabs');
+            const compact = build.variants.length >= 7;
+            const padCls = compact ? 'px-2 py-0.5 text-[0.7rem]' : 'px-2 py-1 text-xs';
+            container.innerHTML = build.variants.map(v => {
+                const isActive = v.id === prog.variantId;
+                const cls = isActive
+                    ? `${padCls} rounded-lg font-extrabold transition cursor-pointer whitespace-nowrap ${theme.tabActive}`
+                    : `${padCls} rounded-lg font-bold transition cursor-pointer whitespace-nowrap text-slate-400 hover:text-white hover:bg-slate-800`;
+                const rangeText = `${v.minLevel}–${v.maxLevel >= 100 ? '+' : v.maxLevel}`;
+                const lvlRange = compact ? '' : ` <span class="hidden sm:inline text-[0.62rem] opacity-75">(${rangeText})</span>`;
+                return `<button type="button" onclick="selectVariant('${escapeHtml(v.id)}')" class="${cls}" title="Niveles ${escapeHtml(rangeText)}">${escapeHtml(v.tabLabel)}${lvlRange}</button>`;
+            }).join('');
+        }
+
+        function getActiveVariant(build, prog) {
+            return build.variants.find(v => v.id === prog.variantId) || build.variants[0];
+        }
+
+        function getVariantForLevel(build, lvl) {
+            return build.variants.find(v => lvl >= v.minLevel && lvl <= v.maxLevel) || build.variants[build.variants.length - 1];
+        }
+
+        function renderLevelAlert(build, prog) {
+            const lvl = prog.level;
+            const v = getActiveVariant(build, prog);
+            document.getElementById('char-level-display').textContent = lvl;
+            document.getElementById('target-weapon-text').textContent = v.weapon || '—';
+
+            const alerts = Array.isArray(build.levelAlerts) ? build.levelAlerts : [];
+            const match = alerts.find(a => lvl >= a.minLevel && lvl <= a.maxLevel);
+
+            const badge = document.getElementById('alert-badge');
+            const text = document.getElementById('alert-text');
+            const colorMap = {
+                sky: 'bg-sky-400 text-poe-bg',
+                emerald: 'bg-emerald-400 text-poe-bg',
+                amber: 'bg-amber-400 text-poe-bg',
+                rose: 'bg-rose-500 text-white',
+                purple: 'bg-purple-500 text-white',
+                gold: 'bg-poe-gold text-poe-bg'
+            };
+
+            if (match) {
+                badge.textContent = match.pulse ? `⚠️ HITO • ${match.badge || `LVL ${lvl}`}` : (match.badge || `NIVEL ${lvl}`);
+                badge.className = `px-2.5 py-0.5 rounded-md text-xs font-black uppercase tracking-wider shrink-0 ${colorMap[match.color] || colorMap.sky} ${match.pulse ? 'animate-pulse ring-2 ring-white/60' : ''}`;
+                text.innerHTML = sanitizeRichText(match.text);
+            } else {
+                badge.textContent = `NIVEL ${lvl} • ${v.tabLabel.toUpperCase()}`;
+                badge.className = 'px-2.5 py-0.5 rounded-md text-xs font-black uppercase tracking-wider bg-slate-700 text-poe-gold shrink-0';
+                text.innerHTML = `Etapa actual: <strong>${escapeHtml(v.title)}</strong>. Revisá las notas centrales y tildá los Jefes Opcionales arriba para no perder pasivas ni espíritu.`;
+            }
+
+            // Próximo hito calculado desde levelAlerts o siguiente variante
+            const nextCandidates = [];
+            alerts.forEach(a => { if (a.minLevel > lvl) nextCandidates.push({ lvl: a.minLevel, label: a.badge || `Lvl ${a.minLevel}` }); });
+            build.variants.forEach(vr => { if (vr.minLevel > lvl) nextCandidates.push({ lvl: vr.minLevel, label: vr.tabLabel }); });
+            nextCandidates.sort((a, b) => a.lvl - b.lvl);
+            const nextEl = document.getElementById('next-milestone-tag');
+            if (nextCandidates.length > 0) {
+                nextEl.textContent = `Próx: Lvl ${nextCandidates[0].lvl}`;
+                nextEl.title = `Próximo hito en Nivel ${nextCandidates[0].lvl}: ${nextCandidates[0].label}`;
+            } else {
+                nextEl.textContent = 'Endgame';
+                nextEl.title = 'Ya estás en la etapa final';
+            }
+        }
+
+        function renderIconHtml(iconUrl, color, isSupport) {
+            const fill = GEM_FILLS[color] || (isSupport ? '#c084fc' : '#38bdf8');
+            const size = isSupport ? 'w-6 h-6 2xl:w-7 2xl:h-7' : 'w-7 h-7 2xl:w-8 2xl:h-8';
+            const svgSize = isSupport ? 'w-3.5 h-3.5 2xl:w-4 2xl:h-4' : 'w-4 h-4 2xl:w-5 2xl:h-5';
+            const shape = isSupport
+                ? `<circle cx="12" cy="12" r="8"/>`
+                : `<polygon points="12 2 21 8.5 21 15.5 12 22 3 15.5 3 8.5 12 2"/>`;
+            const fallback = `<span class="${iconUrl ? 'hidden' : 'inline-flex'} items-center justify-center ${size} rounded-md bg-slate-900 border border-slate-700 shrink-0"><svg class="${svgSize}" viewBox="0 0 24 24" fill="${fill}">${shape}</svg></span>`;
+            if (!iconUrl) return fallback;
+            return `<img src="${escapeHtml(iconUrl)}" alt="" class="${size} rounded-md shrink-0 bg-slate-900 border border-slate-700 object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('inline-flex');">${fallback}`;
+        }
+
+        function renderVariantContent(build, prog, theme) {
+            const v = getActiveVariant(build, prog);
+            document.getElementById('variant-gems-title').innerHTML = `<span>💎</span> Skills — ${escapeHtml(v.title)}`;
+
+            // Separa el Spirit del attrReq para mostrarlo en su propio pill dorado
+            const rawAttr = String(v.attrReq || '—');
+            const spiritMatch = rawAttr.match(/\(?\s*Spirit\s*([\d+–-]+)\s*\)?/i);
+            const spiritEl = document.getElementById('variant-spirit-req');
+            if (spiritMatch) {
+                spiritEl.textContent = `✨ ${spiritMatch[1]} Spirit`;
+                spiritEl.classList.remove('hidden');
+            } else {
+                spiritEl.classList.add('hidden');
+            }
+            const cleanAttr = rawAttr.replace(/\(?\s*Spirit\s*[\d+–-]+\s*\)?/i, '').replace(/[•·]\s*$/, '').trim() || '—';
+            document.getElementById('variant-attr-req').textContent = cleanAttr;
+            document.getElementById('variant-notes-title').innerHTML = `<span>📝</span> Notas — ${escapeHtml(v.title)}`;
+            document.getElementById('variant-rotation-title').innerHTML = `<span>⚡</span> Rotación — ${escapeHtml(v.title)}`;
+            document.getElementById('variant-gem-priority-footer').innerHTML = sanitizeRichText(v.gemPriority || '');
+            document.getElementById('variant-clear-rotation').innerHTML = sanitizeRichText(v.clearRotation);
+            document.getElementById('variant-boss-rotation').innerHTML = sanitizeRichText(v.bossRotation);
+
+            // Skills (con orden reactivo: Obtener -> Subir de Nivel cuando están todas tildadas o en modo manual)
+            const allChecked = v.gems.length > 0 && v.gems.every((g, i) => !!(prog.gems && prog.gems[g.id || `${v.id}-g${i}`]));
+            const hasUpgradeRanks = v.gems.some(g => typeof g.upgradeRank === 'number');
+            const effectiveMode = prog.gemSortMode === 'upgrade' ? 'upgrade' : (prog.gemSortMode === 'unlock' ? 'unlock' : (allChecked && hasUpgradeRanks ? 'upgrade' : 'unlock'));
+
+            const sortBtn = document.getElementById('btn-gem-sort-mode');
+            if (effectiveMode === 'upgrade') {
+                sortBtn.textContent = '⬆️ Subir Lvl';
+                sortBtn.className = 'text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition cursor-pointer';
+            } else {
+                sortBtn.textContent = '📋 Obtener';
+                sortBtn.className = 'text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition cursor-pointer';
+            }
+
+            const indexedGems = v.gems.map((g, i) => ({ g, i }));
+            if (effectiveMode === 'upgrade' && hasUpgradeRanks) {
+                indexedGems.sort((a, b) => (a.g.upgradeRank ?? 99) - (b.g.upgradeRank ?? 99));
+            }
+
+            const gemsUseGrid = v.gems.length >= 7;
+            const supsList = v.supports || [];
+            const gemsSection = document.getElementById('variant-gems-section');
+            if (gemsSection) {
+                gemsSection.className = (gemsUseGrid || supsList.length > 10)
+                    ? 'flex flex-col shrink-0 min-h-0 max-h-[46%]'
+                    : 'flex flex-col flex-1 min-h-0';
+            }
+            const gemsContainer = document.getElementById('variant-gems-container');
+            gemsContainer.className = gemsUseGrid
+                ? 'flex-1 grid grid-cols-1 sm:grid-cols-2 gap-1 content-start text-xs overflow-y-auto pr-1'
+                : 'flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1';
+
+            let checkedGems = 0;
+            const gemsHtml = indexedGems.map(({ g, i }) => {
+                const gid = g.id || `${v.id}-g${i}`;
+                const isChecked = !!(prog.gems && prog.gems[gid]);
+                if (isChecked) checkedGems++;
+                const badgeCls = COLOR_BADGES[g.color] || COLOR_BADGES.sky;
+                const canUnlockNow = !isChecked && typeof g.unlockLevel === 'number' && prog.level >= g.unlockLevel;
+                const rowHighlight = canUnlockNow ? 'border-emerald-400/70 bg-emerald-950/20' : 'border-poe-border/80 bg-poe-cardInner';
+                const prefixRank = effectiveMode === 'upgrade' && typeof g.upgradeRank === 'number' ? `${g.upgradeRank}° ` : '';
+                const rowPad = gemsUseGrid ? 'px-2 py-1 gap-1.5' : 'px-2.5 py-1 2xl:py-1.5 gap-2';
+                const tagCls = gemsUseGrid ? 'text-[0.58rem] px-1.5 py-0.5 whitespace-nowrap' : 'text-[0.62rem] px-1.5 py-0.5 whitespace-nowrap';
+                return `
+                    <label class="flex items-center justify-between ${rowPad} rounded-lg ${rowHighlight} hover:bg-slate-800/70 border cursor-pointer transition min-w-0">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleCheck('gems', '${escapeHtml(gid)}', this.checked)" class="gem-check w-3.5 h-3.5 ${theme.accent} shrink-0">
+                            ${renderIconHtml(g.icon, g.color, false)}
+                            <span class="font-bold text-white truncate" title="${escapeHtml(g.name)}">${escapeHtml(prefixRank + g.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            ${canUnlockNow ? '<span class="text-[0.58rem] font-black px-1 py-0.5 rounded bg-emerald-500/25 text-emerald-300">YA</span>' : ''}
+                            <span class="${tagCls} font-extrabold rounded ${badgeCls}" title="${escapeHtml(g.tag || 'Skill')}">${escapeHtml(g.tag || 'Skill')}</span>
+                        </div>
+                    </label>
+                `;
+            }).join('');
+            gemsContainer.innerHTML = gemsHtml;
+            document.getElementById('variant-gems-counter').textContent = `${checkedGems}/${v.gems.length}`;
+
+            // Supports: 1 col (<=7), 2 cols (8..12), agrupado por skill (>12)
+            const supsContainer = document.getElementById('variant-supports-container');
+            let checkedSups = 0;
+            let supsHtml = '';
+
+            if (supsList.length > 12) {
+                supsContainer.className = 'flex-1 flex flex-col gap-1 content-start text-xs overflow-y-auto pr-1';
+                const groups = [];
+                const groupMap = new Map();
+                supsList.forEach((s, i) => {
+                    const sid = s.id || `${v.id}-s${i}`;
+                    const isChecked = !!(prog.supports && prog.supports[sid]);
+                    if (isChecked) checkedSups++;
+                    const targetName = (s.target || 'Otros').trim() || 'Otros';
+                    if (!groupMap.has(targetName)) {
+                        const grp = { target: targetName, items: [] };
+                        groupMap.set(targetName, grp);
+                        groups.push(grp);
+                    }
+                    groupMap.get(targetName).items.push({ s, i, sid, isChecked });
+                });
+
+                supsHtml = groups.map(grp => `
+                    <div class="px-2 py-0.5 rounded-lg bg-poe-cardInner border border-poe-border/70 flex flex-wrap items-center gap-1">
+                        <span class="text-sky-300 font-extrabold text-[0.68rem] mr-0.5 shrink-0">${escapeHtml(grp.target)}:</span>
+                        ${grp.items.map(({ s, i, sid, isChecked }) => `
+                            <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 cursor-pointer transition text-[0.66rem]" title="${escapeHtml((s.order || `${i + 1}°`) + ' ' + s.name)}">
+                                <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleCheck('supports', '${escapeHtml(sid)}', this.checked)" class="gem-check w-3 h-3 accent-purple-400 shrink-0">
+                                ${renderIconHtml(s.icon, s.color || 'purple', true)}
+                                <span class="text-purple-200 font-semibold whitespace-nowrap">${escapeHtml(s.order ? s.order + ' ' : '')}${escapeHtml(s.name)}</span>
+                            </label>
+                        `).join('')}
+                    </div>
+                `).join('');
+            } else {
+                const supsUseGrid = supsList.length >= 8;
+                supsContainer.className = supsUseGrid
+                    ? 'flex-1 grid grid-cols-1 sm:grid-cols-2 gap-1 content-start text-xs overflow-y-auto pr-1'
+                    : 'flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1';
+
+                supsHtml = supsList.map((s, i) => {
+                    const sid = s.id || `${v.id}-s${i}`;
+                    const isChecked = !!(prog.supports && prog.supports[sid]);
+                    if (isChecked) checkedSups++;
+                    const supPad = supsUseGrid ? 'px-2 py-1 gap-1.5' : 'px-2.5 py-1 2xl:py-1.5 gap-2';
+                    const targetCls = supsUseGrid ? 'text-[0.6rem] max-w-[44%] truncate' : 'text-[0.65rem] shrink-0';
+                    return `
+                        <label class="flex items-center justify-between ${supPad} rounded-lg bg-poe-cardInner hover:bg-slate-800/70 border border-poe-border/70 cursor-pointer transition min-w-0">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleCheck('supports', '${escapeHtml(sid)}', this.checked)" class="gem-check w-3.5 h-3.5 accent-purple-400 shrink-0">
+                                ${renderIconHtml(s.icon, s.color || 'purple', true)}
+                                <span class="truncate" title="${escapeHtml(s.name)}"><strong class="text-purple-300">${s.order ? escapeHtml(s.order) + ' ' : ''}${escapeHtml(s.name)}</strong></span>
+                            </div>
+                            <span class="text-sky-300 font-bold ${targetCls}" title="→ ${escapeHtml(s.target)}">→ ${escapeHtml(s.target)}</span>
+                        </label>
+                    `;
+                }).join('');
+            }
+            supsContainer.innerHTML = supsHtml || '<div class="text-slate-500 text-xs p-2">Sin supports específicos en esta etapa.</div>';
+            document.getElementById('variant-supports-counter').textContent = `${checkedSups}/${supsList.length}`;
+
+            // Notas
+            document.getElementById('variant-notes-container').innerHTML = v.notes.map(n => `
+                <div class="flex-1 flex flex-col justify-center p-2.5 2xl:p-3 rounded-xl bg-poe-cardInner border border-poe-border/90">
+                    <strong class="text-poe-gold block mb-0.5 text-xs xl:text-[0.82rem] 2xl:text-sm">• ${escapeHtml(n.title)}</strong>
+                    <p class="text-slate-200 leading-snug text-xs xl:text-[0.78rem] 2xl:text-sm">${sanitizeRichText(n.text)}</p>
+                </div>
+            `).join('');
+
+            // Equipo
+            document.getElementById('variant-gear-box').innerHTML = v.gear.map(item => `
+                <div class="flex-1 flex flex-col justify-center px-2.5 py-1.5 2xl:py-2 rounded-xl bg-poe-cardInner border border-poe-border">
+                    <strong class="${theme.heading} text-xs xl:text-[0.8rem] block mb-0.5">${escapeHtml(item.label)}</strong>
+                    <span class="text-slate-200 text-xs xl:text-[0.76rem] leading-snug">${sanitizeRichText(item.val)}</span>
+                </div>
+            `).join('');
+        }
+
+        // =====================================================================
+        // ACCIONES DEL USUARIO
+        // =====================================================================
+        function switchBuild(buildId) {
+            if (!appState.builds[buildId]) return;
+            appState.activeBuildId = buildId;
+            saveAppState();
+            renderApp();
+        }
+
+        function openRenameModal() {
+            const b = getCurrentBuild();
+            if (!b) return;
+            const input = document.getElementById('rename-input');
+            input.value = b.name;
+            document.getElementById('rename-modal').classList.remove('hidden');
+            setTimeout(() => { input.focus(); input.select(); }, 30);
+        }
+
+        function closeRenameModal() {
+            document.getElementById('rename-modal').classList.add('hidden');
+        }
+
+        function confirmRenameBuild() {
+            const b = getCurrentBuild();
+            if (!b) return;
+            const newName = document.getElementById('rename-input').value.trim();
+            if (!newName) return;
+            b.name = newName;
+            saveAppState();
+            closeRenameModal();
+            renderApp();
+            showToast(`Build renombrada a "${newName}"`);
+        }
+
+        function openDeleteModal() {
+            const b = getCurrentBuild();
+            if (!b) return;
+            document.getElementById('delete-build-name').textContent = b.name;
+            document.getElementById('delete-modal').classList.remove('hidden');
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('delete-modal').classList.add('hidden');
+        }
+
+        function confirmDeleteBuild() {
+            const b = getCurrentBuild();
+            if (!b) return;
+            delete appState.builds[b.id];
+            delete appState.progress[b.id];
+            appState.activeBuildId = Object.keys(appState.builds)[0] || '';
+            saveAppState();
+            closeDeleteModal();
+            renderApp();
+            showToast(`Build "${b.name}" eliminada`);
+        }
+
+        function selectVariant(varId) {
+            const prog = getCurrentProgress();
+            if (!prog) return;
+            prog.variantId = varId;
+            saveAppState();
+            renderApp();
+        }
+
+        function changeLevel(delta) {
+            const build = getCurrentBuild();
+            const prog = getCurrentProgress();
+            if (!build || !prog) return;
+            const oldVar = getVariantForLevel(build, prog.level);
+            prog.level = Math.max(1, Math.min(100, prog.level + delta));
+            const newVar = getVariantForLevel(build, prog.level);
+            if (oldVar && newVar && oldVar.id !== newVar.id) {
+                prog.variantId = newVar.id;
+                showToast(`Variante cambiada a ${newVar.tabLabel}`);
+            } else if (delta > 0 && Array.isArray(build.levelAlerts)) {
+                const hit = build.levelAlerts.find(a => a.minLevel === prog.level && a.pulse);
+                if (hit) showToast(`⚠️ HITO LVL ${prog.level}: ${hit.badge || '¡Revisá la alerta superior!'}`);
+            }
+            saveAppState();
+            renderApp();
+        }
+
+        function toggleGemSortMode() {
+            const prog = getCurrentProgress();
+            if (!prog) return;
+            prog.gemSortMode = prog.gemSortMode === 'upgrade' ? 'unlock' : 'upgrade';
+            saveAppState();
+            renderApp();
+        }
+
+        function toggleCheck(kind, id, checked) {
+            const build = getCurrentBuild();
+            const prog = getCurrentProgress();
+            if (!build || !prog) return;
+            prog[kind][id] = checked;
+            saveAppState();
+            if (kind === 'gems') {
+                renderApp();
+            } else {
+                const v = getActiveVariant(build, prog);
+                const sups = v.supports || [];
+                const c = sups.filter((s, i) => prog.supports[s.id || `${v.id}-s${i}`]).length;
+                document.getElementById('variant-supports-counter').textContent = `${c}/${sups.length}`;
+            }
+        }
+
+        function renderBonuses(bonusesObj) {
+            let pas = 0, esp = 0, res = 0;
+            document.querySelectorAll('.boss-check').forEach(cb => {
+                const isChecked = !!bonusesObj[cb.dataset.bonus];
+                if (isChecked) {
+                    const val = parseInt(cb.dataset.val, 10) || 0;
+                    if (cb.dataset.type === 'pas') pas += val;
+                    if (cb.dataset.type === 'esp') esp += val;
+                    if (cb.dataset.type === 'res') res += val;
+                }
+            });
+            document.getElementById('bonus-summary-text').textContent = `Pas ${pas}/12 • Esp ${esp}/60 • Res ${res}/3`;
+        }
+
+        function resetProgress() {
+            const b = getCurrentBuild();
+            if (!b) return;
+            appState.progress[b.id] = {
+                level: 1,
+                variantId: b.variants[0]?.id || '',
+                gems: {},
+                supports: {},
+                bonuses: {}
+            };
+            saveAppState();
+            renderApp();
+            showToast('Progreso reiniciado a Nivel 1');
+        }
+
+        // =====================================================================
+        // CLIPBOARD & TOAST
+        // =====================================================================
+        async function copyText(text, msg) {
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                }
+                showToast(msg);
+            } catch (e) {
+                showToast('No se pudo copiar al portapapeles');
+            }
+        }
+
+        function copyRegex(mode) {
+            const b = getCurrentBuild();
+            if (!b) return;
+            const val = mode === 'broad' ? b.regexBroad : b.regexStrict;
+            if (val) copyText(val, mode === 'broad' ? 'Regex Amplio copiado' : 'Regex copiado');
+        }
+
+        function downloadCurrentBuild() {
+            const b = getCurrentBuild();
+            if (!b) return;
+            const blob = new Blob([JSON.stringify(b, null, 2)], { type: 'application/json;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${b.id || 'build-poe2'}.json`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast(`Archivo "${b.id || 'build'}.json" guardado`);
+        }
+
+        function downloadAllBuildsPack() {
+            const list = Object.values(appState.builds);
+            if (list.length === 0) return;
+            const blob = new Blob([JSON.stringify({ packVersion: 1, builds: list }, null, 2)], { type: 'application/json;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'poe2-builds-pack.json';
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast(`Pack con ${list.length} build(s) descargado`);
+        }
+
+        function loadBuildFile(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const rawText = String(e.target?.result || '');
+                try {
+                    const obj = JSON.parse(rawText);
+                    if (obj && Array.isArray(obj.builds) && obj.builds.length > 0) {
+                        let count = 0;
+                        obj.builds.forEach(item => {
+                            const norm = normalizeBuildJSON(item);
+                            if (validateBuildJSON(norm).length === 0) {
+                                appState.builds[norm.id] = norm;
+                                if (!appState.activeBuildId) appState.activeBuildId = norm.id;
+                                count++;
+                            }
+                        });
+                        if (count > 0) {
+                            saveAppState();
+                            closeImportModal();
+                            renderApp();
+                            showToast(`Pack importado: ${count} build(s) cargadas`);
+                            event.target.value = '';
+                            return;
+                        }
+                    }
+                } catch (_) {}
+                document.getElementById('json-input').value = rawText;
+                event.target.value = '';
+            };
+            reader.readAsText(file, 'utf-8');
+        }
+
+        // =====================================================================
+        // GUÍA RÁPIDA & RUTA DE MISIONES (ACTOS 1–4)
+        // =====================================================================
+        const CAMPAIGN_ACTS = {
+            1: [
+                { zone: 'La orilla del río (Riverbank) → Campamento de Sierraclara (Clearfell Encampment)', do: 'Matá al primer jefe (El Devorador / The Miller) para entrar al pueblo y cobrar tu primera gema.' },
+                { zone: 'Sierraclara (Clearfell)', do: 'Buscá a <strong>Beira</strong> (jefe opcional) para ganar <strong>+10% Cold Resistance</strong> permanente y seguí al Lodazal.' },
+                { zone: 'Lodazal (Mud Burrow) → El bosque singular (Grelwood) → El valle rojo (Red Vale)', do: 'En Valle Rojo activá los 3 obeliscos y matá al Rey del Óxido (Rust King) para abrir la entrada del Árbol.' },
+                { zone: 'El enredo sombrío (Grim Tangle) → Cementerio de los eternos (Cemetery)', do: 'Conseguí las llaves en el Mausoleo del pretor y la Tumba de la consorte para enfrentar a Lachlann.' },
+                { zone: 'Terrenos de caza (Hunting Grounds) → Villafrey (Freythorn)', do: 'Matá al <strong>Cuervo Repicador (+2 Pasivas)</strong> en Terrenos de caza. Entrá a Villafrey y matá al <strong>Rey de las Nieblas (+30 Espíritu)</strong>.' },
+                { zone: 'Tierras de cultivo de Ogham (Ogham Farmlands) → Pueblo de Ogham', do: 'Buscá el <strong>Laúd de Una (+2 Pasivas)</strong> en Tierras de cultivo. En Pueblo de Ogham rescatá a Renly (desbloquea mesa de reciclaje) y matá al Verdugo.' },
+                { zone: 'Murallas → Mansión de Ogham (Ogham Manor)', do: 'Matá a <strong>Cirio / Candlemass (+20 Vida Máx.)</strong> en el 1° piso y luego al <strong>Conde Geonor</strong> (jefe final; llevá Cold Res).' }
+            ],
+            2: [
+                { zone: 'Afueras de Vastiri (Vastiri Outskirts) → Caravana de los Ardura', do: 'Limpiá la entrada para desbloquear la Caravana (tu base móvil donde elegís destino en el mapa del desierto).' },
+                { zone: 'Paso de los traidores (Traitor\'s Passage)', do: 'Matá a <strong>Balbala</strong> para conseguir la Barya de la <strong>1ª Ascendencia (Prueba de las Sekhemas)</strong>.' },
+                { zone: 'Keth → La ciudad perdida', do: 'Matá a <strong>Kabala (+2 Pasivas)</strong> en Keth antes de entrar a la ciudad.' },
+                { zone: 'Valle de los Titanes (Valley of the Titans) → Gruta de los Titanes', do: 'Juntá las 2 reliquias antiguas y ponelas en el altar del Valle para elegir tu buff permanente (<strong>Charm Charges / +1 Slot</strong>).' },
+                { zone: 'Deshar → Camino del Luto → Agujas de Deshar (Spires of Deshar)', do: 'En Deshar buscá el cadáver con la <strong>Última Carta (+2 Pasivas)</strong>. En Agujas matá a las <strong>Hermanas de Garukhan (+10% Lightning Res)</strong>.' },
+                { zone: 'El Acorazado (The Dreadnought)', do: 'Llevá mucha <strong>Lightning Resistance</strong> y enfrentá a <strong>Jamanra</strong>, jefe final del Acto 2.' }
+            ],
+            3: [
+                { zone: 'Ciénaga de arena (Sandswept Marsh) → Campamento del zigurat', do: 'Buscá el cofre de la hoguera de los Orok (da un Lesser Jeweller\'s Orb) y llegá al Campamento.' },
+                { zone: 'Ruinas de la jungla (Jungle Ruins) → Las criptas venenosas (Venom Crypts)', do: 'Matá a <strong>Puñoplateado (+2 Pasivas)</strong> en la jungla. En Criptas llevá el cadáver a Servi para elegir tu <strong>Vial permanente</strong>.' },
+                { zone: 'Yermo infestado (Infested Barrens) → Pantano de los Azak (Azak Bog)', do: 'En el Pantano matá a <strong>Ignagduk (+30 Espíritu)</strong>.' },
+                { zone: 'Humedales de las quimerinas → Templo del Caos', do: 'Matá a la Quimera para desbloquear la entrada a las <strong>Pruebas del Caos</strong> (2ª Ascendencia).' },
+                { zone: 'Bóveda de Jiquani → Taller de máquinas (Machinarium)', do: 'Usá núcleos de alma para abrir puertas y matá a <strong>Quijada Negra (+10% Fire Res)</strong>.' },
+                { zone: 'Canales de Matlan → Ciudad sumergida → Ápice de la inmundicia', do: 'Completá la Cámara Fundida (desbloquea reforjar 3-por-1) y derrotá a la Reina de la Inmundicia.' },
+                { zone: 'Templo de Kopec → Utzaal → Aggorat → Las cámaras negras', do: 'En Utzaal agarrá el <strong>Corazón Sacrificial</strong> y apuñalalo en el altar de Aggorat (<strong>+2 Pasivas</strong>). Derrotá a <strong>Doryani</strong> para cerrar el Acto 3.' }
+            ],
+            4: [
+                { zone: 'Marca del rey (Kingsmarch) — Puerto Karui', do: 'Hablá con los NPCs en el puerto para habilitar los viajes en barco entre las islas (podés hacerlas en cualquier orden).' },
+                { zone: 'Isla de Kin (Isle of Kin)', do: 'Derrotá a la <strong>Bestia Ciega</strong> para conseguir <strong>+2 Puntos de Weapon Set</strong>.' },
+                { zone: 'Isla Whakapanu → Cuevas cantarinas', do: 'Derrotá al <strong>Gran Blanco</strong> para elegir una mejora defensiva permanente y limpiá las cuevas.' },
+                { zone: 'Prisión Abandonada (Abandoned Prison)', do: 'Encontrá a la Diosa de la Justicia para elegir <strong>+30% Life o Mana Recovery from Flasks</strong>.' },
+                { zone: 'Ojo de Hinekora → Salas de los Muertos (Halls of the Dead)', do: 'Completá las pruebas Karui para ganar <strong>+5% Fire/Cold/Lightning Res (o atributos)</strong>, <strong>+5% Maná Máx.</strong> y <strong>+2 Weapon Set</strong>.' },
+                { zone: 'Fin del Viaje (Journey\'s End) → Arastas → Ngakanu', do: 'Matá a Omniphobia (<strong>+2 Weapon Set</strong>) y avanzá por Arastas y Ngakanu hasta <strong>Tavakai</strong> (jefe final del Acto 4).' }
+            ]
+        };
+
+        function openGuideModal(tab) {
+            document.getElementById('guide-modal').classList.remove('hidden');
+            switchGuideTab(tab || 'quests');
+            selectGuideAct(1);
+        }
+        function closeGuideModal() {
+            document.getElementById('guide-modal').classList.add('hidden');
+        }
+        function switchGuideTab(tab) {
+            const isQ = tab === 'quests';
+            document.getElementById('guide-pane-quests').classList.toggle('hidden', !isQ);
+            document.getElementById('guide-pane-tips').classList.toggle('hidden', isQ);
+            document.getElementById('g-tab-quests').className = isQ
+                ? 'px-3 py-1.5 rounded-lg text-xs font-black bg-poe-gold text-poe-bg cursor-pointer'
+                : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white cursor-pointer';
+            document.getElementById('g-tab-tips').className = !isQ
+                ? 'px-3 py-1.5 rounded-lg text-xs font-black bg-poe-gold text-poe-bg cursor-pointer'
+                : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white cursor-pointer';
+        }
+        function selectGuideAct(act) {
+            [1, 2, 3, 4].forEach(n => {
+                const btn = document.getElementById(`act-btn-${n}`);
+                btn.className = n === act
+                    ? 'px-3 py-1.5 rounded-lg font-extrabold bg-emerald-500 text-poe-bg cursor-pointer'
+                    : 'px-3 py-1.5 rounded-lg font-bold bg-slate-800 text-slate-300 hover:text-white cursor-pointer';
+            });
+            const steps = CAMPAIGN_ACTS[act] || [];
+            document.getElementById('guide-act-content').innerHTML = steps.map((s, i) => `
+                <div class="p-3 rounded-xl bg-poe-cardInner border border-poe-border flex items-start gap-2.5">
+                    <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black shrink-0">${i + 1}°</span>
+                    <div>
+                        <strong class="text-poe-gold block mb-0.5">${escapeHtml(s.zone)}</strong>
+                        <p class="text-slate-200 leading-snug">${s.do}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            t.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 2300);
+        }
+
+        // =====================================================================
+        // POPOVER DE JEFES
+        // =====================================================================
+        function toggleBonusPopover(e) {
+            e.stopPropagation();
+            document.getElementById('bonus-popover').classList.toggle('hidden');
+        }
+        function closeBonusPopover() {
+            document.getElementById('bonus-popover').classList.add('hidden');
+        }
+        document.addEventListener('click', (e) => {
+            const pop = document.getElementById('bonus-popover');
+            const btn = document.getElementById('btn-bonus-popover');
+            if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && !btn.contains(e.target)) {
+                pop.classList.add('hidden');
+            }
+        });
+
+        // =====================================================================
+        // SCRIPT EXTRACTOR PARA CONSOLA DE CHROME EN MOBALYTICS
+        // =====================================================================
+        const EXTRACTOR_SCRIPT = `(async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const banner = document.createElement('div');
+  banner.style.cssText = 'position:fixed;top:16px;right:16px;z-index:999999;background:#0f172a;color:#38bdf8;border:2px solid #38bdf8;border-radius:12px;padding:12px 16px;font:700 13px sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.6)';
+  banner.textContent = '⏳ Extrayendo variantes de Mobalytics...';
+  document.body.appendChild(banner);
+
+  // Busca el primer tablist visible con tabs de variantes y deduplica por nombre
+  const tablists = [...document.querySelectorAll('[role="tablist"]')].filter(el => el.offsetParent !== null);
+  let tabs = [];
+  for (const tl of tablists) {
+    const candidate = [...tl.querySelectorAll('[role="tab"]')].filter(t => t.innerText.trim().length > 0);
+    if (candidate.length >= 2) { tabs = candidate; break; }
+  }
+  if (tabs.length === 0) {
+    tabs = [...document.querySelectorAll('[role="tab"]')].filter(t => t.offsetParent !== null && t.innerText.trim().length > 0);
+  }
+  const seen = new Set();
+  const uniqueTabs = tabs.filter(t => {
+    const k = t.innerText.trim();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+
+  const out = [];
+  out.push('URL: ' + location.href);
+  out.push('TITULO: ' + document.title);
+  out.push('VARIANTES_DETECTADAS: ' + uniqueTabs.map(t => t.innerText.trim()).join(' | '));
+  out.push('====================================================');
+
+  const collectIcons = () => {
+    const map = new Map();
+    document.querySelectorAll('img').forEach(img => {
+      const src = img.currentSrc || img.src || '';
+      if (!src || (!src.includes('.webp') && !src.includes('.png'))) return;
+      if (src.includes('avatar') || src.includes('logo') || src.includes('banner') || src.includes('BlankGem')) return;
+      const alt = (img.alt || img.closest('[title]')?.getAttribute('title') || img.parentElement?.innerText || '').trim().replace(/\\s+/g, ' ');
+      if (alt && !map.has(alt)) map.set(alt, src);
+    });
+    return [...map.entries()].slice(0, 80).map(([k, v]) => k + ' => ' + v);
+  };
+
+  const cleanSectionText = (raw) => {
+    let t = raw || '';
+    const cutMarkers = ['\\nComments\\n', '\\nFeatured Builds\\n', '\\nBecome a Creator\\n', '\\nTable of Contents\\n'];
+    for (const m of cutMarkers) {
+      const idx = t.indexOf(m);
+      if (idx > 200) t = t.slice(0, idx);
+    }
+    const startIdx = t.indexOf('Build Overview');
+    if (startIdx > 0 && startIdx < 1500) t = t.slice(startIdx);
+    return t.replace(/\\n{3,}/g, '\\n\\n').trim();
+  };
+
+  const expandPriority = async () => {
+    const btns = [...document.querySelectorAll('button, [role="button"]')].filter(
+      b => b.offsetParent !== null && /^(Expand(\s+(Priority|Skills|All))?|Show Rewards)$/i.test(b.innerText.trim())
+    );
+    if (btns.length > 0) {
+      btns.forEach(b => b.click());
+      await sleep(400);
+    }
+  };
+
+  if (uniqueTabs.length === 0) {
+    await expandPriority();
+    out.push('--- CONTENIDO UNICO ---');
+    out.push(cleanSectionText((document.querySelector('main') || document.body).innerText));
+    out.push('--- ICONOS ---');
+    out.push(...collectIcons());
+  } else {
+    for (let i = 0; i < uniqueTabs.length; i++) {
+      const tab = uniqueTabs[i];
+      const name = tab.innerText.trim();
+      banner.textContent = \`⏳ Leyendo variante \${i + 1}/\${uniqueTabs.length}: \${name}\`;
+      tab.scrollIntoView({ block: 'center' });
+      tab.click();
+      await sleep(900);
+      await expandPriority();
+      out.push(\`\\n================ VARIANTE \${i + 1}: \${name} ================\`);
+      out.push('URL_VARIANTE: ' + location.href);
+      out.push(cleanSectionText((document.querySelector('main') || document.body).innerText));
+      out.push('--- ICONOS_DETECTADOS ---');
+      out.push(...collectIcons());
+    }
+  }
+
+  const blob = new Blob([out.join('\\n')], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mobalytics-build-completa.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  banner.style.color = '#34d399';
+  banner.style.borderColor = '#34d399';
+  banner.textContent = '✅ Descargado: mobalytics-build-completa.txt (' + uniqueTabs.length + ' variantes)';
+  setTimeout(() => banner.remove(), 5000);
+})();`;
+
+        // =====================================================================
+        // MODAL IMPORTAR + PROMPT MAESTRO PARA GEMINI
+        // =====================================================================
+        const MASTER_PROMPT = `Actuá como un experto en Path of Exile 2 y extractor de datos estructurados.
+Te voy a pasar el archivo completo extraído de una guía de Mobalytics (mobalytics-build-completa.txt, HTML o texto con todas las variantes).
+
+REGLAS ESTRICTAS (NO ROMPER):
+1. Leé TODAS las variantes / tabs incluidas en el archivo (desde Level 1 hasta Endgame), revisando Skills, Support Gems exactas en orden, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Regex de vendedor y Ascendencia.
+2. NO inventes datos y NO arrastres skills o rotaciones de una variante anterior si ya no figuran en "Skill Gems" de ESA variante.
+3. Si la guía tiene pestañas que son solo "Snapshots" de árbol/cierre de acto sin gemas ni gear distintos (ej. "End of Act 1"), NO crees variantes vacías: consolidalas en su etapa correspondiente. No repitas niveles límite entre variantes (ej: usá 1–22, 23–45, 46–65).
+4. Si en ICONOS_DETECTADOS aparece la URL .webp/.png exacta de una gema o support (que NO sea BlankGem), copiala en su campo "icon". Si no aparece o tenés dudas, dejá "icon": "" (nunca inventes URLs).
+5. Orden y tamaño para 1 sola pantalla (1080p sin scroll):
+   - En cada variante, listá TODAS las "gems" activas, de Spirit y maldiciones de esa etapa (hasta 12, sin omitir ninguna de la rotación) y TODOS los "supports" de esa etapa (1 support por objeto en el array "supports", en orden de prioridad, sin omitir ninguno). Usá un "tag" corto (1-2 palabras, ej: "Principal", "Spirit 30", "Set 1", "Exposure") para que no ocupe de más.
+   - En "supports", si la guía incluye la sección "Gem Priority" (lista numerada 1, 2, 3...) o indica el orden global para conseguir las Uncut Support Gems, usá EXACTAMENTE esa numeración para "order" ("1°", "2°"...). Si no existe orden global, dejá "order": "" (vacío).
+   - Ordená "gems" por cuándo se consiguen primero (de menor a mayor nivel) e incluí opcionalmente "unlockLevel" (número de nivel en que se desbloquea) y "upgradeRank" (1, 2, 3... prioridad para subirla de nivel según Gem Priority).
+6. Redacción clara y natural: escribí en español rioplatense fácil de entender, explicando el "cómo" y el "por qué" en 2-3 líneas completas por nota (NO escribas estilo telegrama ni traducciones literales raras). Dejá en inglés los nombres propios del juego (gemas, ítems, nodos, stats como Spirit, Cast Speed, Life Regen), pero evitá jerga críptica o siglas ("IPD", "TBC", "procs", "adds"); usá palabras claras ("daño físico %", "por definir", "activar", "bichos extra").
+7. Podés usar <strong> y <em> en "text", "clearRotation", "bossRotation", "gemPriority", "val" y "criticalWarning". No uses otras etiquetas HTML.
+8. Devolvé ÚNICAMENTE un bloque JSON válido (sin texto antes ni después) con EXACTAMENTE esta estructura:
+
+{
+  "id": "slug-unico-sin-espacios",
+  "name": "Nombre Corto de la Build",
+  "classBadge": "Ascendencia • Parche (ej: Stormweaver • 1.0)",
+  "author": "Autor (ej: animeprincess 1.0)",
+  "sourceUrl": "URL original de la guía",
+  "sourceDate": "Fecha o versión (ej: 12/12)",
+  "theme": "sky | amber | emerald | violet | rose",
+  "regexStrict": "Regex principal de vendedor (o vacío si no tiene)",
+  "regexBroad": "Regex amplio opcional (o vacío)",
+  "criticalWarning": "<strong>⚠️ CRÍTICO:</strong> Advertencia fija más importante de la build.",
+  "ascendancy": [
+    { "order": "1°", "name": "Nombre Nodo 1", "note": "Trial/Resumen" },
+    { "order": "2°", "name": "Nombre Nodo 2", "note": "Resumen" },
+    { "order": "3°", "name": "Nombre Nodo 3", "note": "Resumen" },
+    { "order": "4°", "name": "Nombre Nodo 4", "note": "Resumen" }
+  ],
+  "levelAlerts": [
+    {
+      "minLevel": 1,
+      "maxLevel": 5,
+      "badge": "NIVEL 1–5 • INICIO",
+      "color": "sky | emerald | amber | rose | purple | gold",
+      "pulse": false,
+      "text": "Acción crítica exacta para este rango de niveles."
+    }
+  ],
+  "variants": [
+    {
+      "id": "act1",
+      "tabLabel": "Acto 1",
+      "title": "Acto 1 (Lvl 1–13)",
+      "minLevel": 1,
+      "maxLevel": 13,
+      "attrReq": "Int 25+",
+      "weapon": "Arma objetivo de esta etapa",
+      "gemPriority": "⬆️ <strong>Subir Skills:</strong> Skill A > Skill B.",
+      "clearRotation": "<span class='text-sky-300'>Skill 1</span> → <span class='text-emerald-300'>Skill 2</span>",
+      "bossRotation": "<span class='text-purple-300'>Curse</span> → <span class='text-rose-300'>Skill Boss</span>",
+      "gems": [
+        { "id": "a1-g1", "name": "Nombre Skill", "tag": "Set I", "color": "sky", "unlockLevel": 1, "upgradeRank": 2, "icon": "" }
+      ],
+      "supports": [
+        { "id": "a1-s1", "order": "1°", "name": "Nombre Support", "target": "Skill", "color": "purple", "icon": "" }
+      ],
+      "notes": [
+        { "title": "Título corto", "text": "Explicación concisa en 1-2 líneas." }
+      ],
+      "gear": [
+        { "label": "Arma / Pieza:", "val": "<strong>Stat #1</strong> > Stat #2" }
+      ]
+    }
+  ]
+}`;
+
+        function openImportModal() {
+            document.getElementById('json-error-box').classList.add('hidden');
+            document.getElementById('import-modal').classList.remove('hidden');
+        }
+        function closeImportModal() {
+            document.getElementById('import-modal').classList.add('hidden');
+        }
+        function copyMasterPrompt() {
+            copyText(MASTER_PROMPT, 'Prompt Maestro copiado al portapapeles');
+        }
+        function copyExtractorScript() {
+            copyText(EXTRACTOR_SCRIPT, 'Script Extractor copiado — pegalo en la Consola (F12) de Mobalytics');
+        }
+
+        function normalizeBuildJSON(data) {
+            if (!data || typeof data !== 'object' || Array.isArray(data)) return data;
+            if (!data.id && data.name) {
+                data.id = String(data.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'build-' + Date.now();
+            }
+            if (!['sky', 'amber', 'emerald', 'violet', 'rose'].includes(data.theme)) data.theme = 'sky';
+            if (!data.classBadge) data.classBadge = 'PoE 2 • 1.0';
+            if (!data.author) data.author = 'Guía';
+            if (!Array.isArray(data.ascendancy) || data.ascendancy.length === 0) {
+                data.ascendancy = [{ order: '1°', name: 'Ver guía', note: 'Sin especificar' }];
+            }
+            if (Array.isArray(data.variants)) {
+                data.variants.forEach((v, idx) => {
+                    const prev = idx > 0 ? data.variants[idx - 1] : null;
+                    if (!v.id) v.id = 'var-' + (idx + 1);
+                    if (!v.tabLabel) v.tabLabel = v.title || `Etapa ${idx + 1}`;
+                    if (!v.title) v.title = v.tabLabel;
+                    v.minLevel = Number(v.minLevel) || (prev ? prev.maxLevel + 1 : 1);
+                    v.maxLevel = Number(v.maxLevel) || (idx === data.variants.length - 1 ? 100 : v.minLevel + 15);
+                    if (prev && prev.minLevel < v.minLevel && prev.maxLevel >= v.minLevel) {
+                        prev.maxLevel = v.minLevel - 1;
+                    }
+                    if (!Array.isArray(v.supports)) v.supports = [];
+                    if (!Array.isArray(v.gems) || v.gems.length === 0) {
+                        v.gems = prev && Array.isArray(prev.gems) ? prev.gems : [{ id: v.id + '-g1', name: 'Ver guía', tag: 'Skill', color: 'sky', icon: '' }];
+                    }
+                    if (!Array.isArray(v.gear) || v.gear.length === 0) {
+                        v.gear = prev && Array.isArray(prev.gear) ? prev.gear : [{ label: 'Equipo:', val: 'Mantener equipo de etapa anterior' }];
+                    }
+                    if (!Array.isArray(v.notes) || v.notes.length === 0) {
+                        v.notes = [{ title: 'Resumen', text: 'Revisar notas en la guía original.' }];
+                    }
+                    if (!v.clearRotation) v.clearRotation = 'Ver rotación en la guía';
+                    if (!v.bossRotation) v.bossRotation = 'Ver rotación en la guía';
+                });
+            }
+            return data;
+        }
+
+        function importBuildFromTextarea() {
+            const raw = document.getElementById('json-input').value.trim();
+            const errBox = document.getElementById('json-error-box');
+            errBox.classList.add('hidden');
+
+            // Extrae desde el primer '{' hasta el último '}' por si la IA agregó texto o markdown
+            const firstBrace = raw.indexOf('{');
+            const lastBrace = raw.lastIndexOf('}');
+            const cleaned = (firstBrace !== -1 && lastBrace > firstBrace)
+                ? raw.slice(firstBrace, lastBrace + 1)
+                : raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+            let parsed;
+            try {
+                parsed = normalizeBuildJSON(JSON.parse(cleaned));
+            } catch (e) {
+                errBox.textContent = `JSON inválido: ${e.message}`;
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            const errors = validateBuildJSON(parsed);
+            if (errors.length > 0) {
+                errBox.innerHTML = `<strong>Errores encontrados en el JSON:</strong><ul class="list-disc pl-4 mt-1">${errors.map(er => `<li>${escapeHtml(er)}</li>`).join('')}</ul>`;
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            appState.builds[parsed.id] = parsed;
+            appState.activeBuildId = parsed.id;
+            if (!appState.progress[parsed.id]) {
+                appState.progress[parsed.id] = {
+                    level: 1,
+                    variantId: parsed.variants[0].id,
+                    gems: {},
+                    supports: {},
+                    bonuses: {}
+                };
+            }
+            saveAppState();
+            closeImportModal();
+            document.getElementById('json-input').value = '';
+            renderApp();
+            showToast(`Build "${parsed.name}" importada correctamente`);
+        }
+
+        // Plantilla demo mínima solo para verificar que el motor funciona
+        function loadDemoTemplate() {
+            const demo = {
+                id: 'demo-plantilla',
+                name: 'Plantilla Demo (Test)',
+                classBadge: 'Demo • 1.0',
+                author: 'Plantilla Test',
+                sourceUrl: 'https://mobalytics.gg/poe-2',
+                sourceDate: 'Demo',
+                theme: 'emerald',
+                regexStrict: '"\\d+% i.+mov"',
+                regexBroad: '',
+                criticalWarning: '<strong>ℹ️ MODO DEMO:</strong> Esta es una plantilla vacía de prueba. Borrala con la ✕ arriba cuando importes tu primera guía real.',
+                ascendancy: [
+                    { order: '1°', name: 'Ascendencia 1', note: 'Trial 1' },
+                    { order: '2°', name: 'Ascendencia 2', note: 'Trial 2' },
+                    { order: '3°', name: 'Ascendencia 3', note: 'Trial 3' },
+                    { order: '4°', name: 'Ascendencia 4', note: 'Trial 4' }
+                ],
+                levelAlerts: [
+                    { minLevel: 1, maxLevel: 10, badge: 'DEMO LVL 1–10', color: 'emerald', pulse: false, text: 'Acá aparecen las alertas dinámicas según tu nivel actual.' },
+                    { minLevel: 11, maxLevel: 100, badge: 'DEMO LVL 11+', color: 'amber', pulse: false, text: 'Cambiaste a la segunda etapa automáticamente al subir de nivel.' }
+                ],
+                variants: [
+                    {
+                        id: 'v1', tabLabel: 'Etapa 1', title: 'Etapa 1 (Lvl 1–10)', minLevel: 1, maxLevel: 10,
+                        attrReq: 'Dex 20+', weapon: 'Arma Inicial de Prueba',
+                        gemPriority: '⬆️ <strong>Prioridad:</strong> Skill 1 > Skill 2.',
+                        clearRotation: '<span class="text-emerald-300">Skill 1</span> → <span class="text-sky-300">Skill 2</span>',
+                        bossRotation: '<span class="text-purple-300">Debuff</span> → <span class="text-rose-300">Skill Boss</span>',
+                        gems: [
+                            { id: 'd-g1', name: '1° Skill Principal', tag: 'Main', color: 'emerald', icon: '' },
+                            { id: 'd-g2', name: '2° Aura Spirit', tag: 'Spirit', color: 'gold', icon: '' }
+                        ],
+                        supports: [
+                            { id: 'd-s1', order: '1°', name: 'Support Gem #1', target: 'Skill Principal', color: 'purple', icon: '' }
+                        ],
+                        notes: [
+                            { title: 'Nota de ejemplo 1', text: 'Acá van los 3–4 puntos más críticos de la etapa actual.' },
+                            { title: 'Nota de ejemplo 2', text: 'Podés tildar gemas y jefes; todo se guarda en <strong>localStorage</strong>.' }
+                        ],
+                        gear: [
+                            { label: 'Arma:', val: '<strong>Daño base</strong> + Velocidad' },
+                            { label: 'Botas:', val: '<strong>Movement Speed</strong>' }
+                        ]
+                    },
+                    {
+                        id: 'v2', tabLabel: 'Etapa 2', title: 'Etapa 2 (Lvl 11+)', minLevel: 11, maxLevel: 100,
+                        attrReq: 'Dex 50+', weapon: 'Arma Endgame de Prueba',
+                        gemPriority: '⬆️ <strong>Prioridad:</strong> Skill Endgame > Aura.',
+                        clearRotation: '<span class="text-amber-300">Combo Endgame</span>',
+                        bossRotation: '<span class="text-rose-300">Burst Endgame</span>',
+                        gems: [
+                            { id: 'd-g3', name: '1° Skill Endgame', tag: 'Endgame', color: 'amber', icon: '' }
+                        ],
+                        supports: [
+                            { id: 'd-s2', order: '1°', name: 'Support Endgame', target: 'Skill Endgame', color: 'purple', icon: '' }
+                        ],
+                        notes: [
+                            { title: 'Cambio automático de etapa', text: 'Al subir a Nivel 11 con +, el HUD saltó solo a Etapa 2.' }
+                        ],
+                        gear: [
+                            { label: 'Endgame:', val: '<strong>75% Resistencias</strong> + Vida/ES' }
+                        ]
+                    }
+                ]
+            };
+            appState.builds[demo.id] = demo;
+            appState.activeBuildId = demo.id;
+            saveAppState();
+            renderApp();
+            showToast('Plantilla Demo cargada');
+        }
+
+        // =====================================================================
+        // LISTENERS INICIALES
+        // =====================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadAppState();
+
+            document.querySelectorAll('.boss-check').forEach(cb => {
+                cb.addEventListener('change', () => {
+                    const prog = getCurrentProgress();
+                    if (!prog) return;
+                    prog.bonuses[cb.dataset.bonus] = cb.checked;
+                    saveAppState();
+                    renderBonuses(prog.bonuses);
+                });
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+                if (e.key === '+' || e.key === '=') changeLevel(1);
+                else if (e.key === '-' || e.key === '_') changeLevel(-1);
+            });
+        });
+    </script>
+</body>
+</html>
