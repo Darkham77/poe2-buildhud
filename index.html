@@ -382,7 +382,7 @@
                         <h2 class="text-xs font-extrabold uppercase tracking-wider text-white border-b border-poe-border pb-1 mb-1.5 flex items-center gap-1.5 shrink-0">
                             <span>⚔️</span> Prioridad de Equipo & Jewels
                         </h2>
-                        <div id="variant-gear-box" class="flex-1 flex flex-col justify-between gap-1.5"></div>
+                        <div id="variant-gear-box" class="flex-1 flex flex-col justify-between gap-1.5 min-h-0 overflow-y-auto pr-1"></div>
                     </div>
 
                     <div class="mt-2 pt-1.5 border-t border-poe-border text-[0.68rem] shrink-0">
@@ -858,7 +858,8 @@
                     ? `${padCls} rounded-lg font-extrabold transition cursor-pointer whitespace-nowrap ${theme.tabActive}`
                     : `${padCls} rounded-lg font-bold transition cursor-pointer whitespace-nowrap text-slate-400 hover:text-white hover:bg-slate-800`;
                 const rangeText = `${v.minLevel}–${v.maxLevel >= 100 ? '+' : v.maxLevel}`;
-                const lvlRange = compact ? '' : ` <span class="hidden sm:inline text-[0.62rem] opacity-75">(${rangeText})</span>`;
+                const hasRangeInLabel = /\(\s*\d+/.test(v.tabLabel || '');
+                const lvlRange = (compact || hasRangeInLabel) ? '' : ` <span class="hidden sm:inline text-[0.62rem] opacity-75">(${rangeText})</span>`;
                 return `<button type="button" onclick="selectVariant('${escapeHtml(v.id)}')" class="${cls}" title="Niveles ${escapeHtml(rangeText)}">${escapeHtml(v.tabLabel)}${lvlRange}</button>`;
             }).join('');
         }
@@ -969,7 +970,7 @@
                 indexedGems.sort((a, b) => (a.g.upgradeRank ?? 99) - (b.g.upgradeRank ?? 99));
             }
 
-            const gemsUseGrid = v.gems.length >= 7;
+            const gemsUseGrid = v.gems.length >= 6;
             const supsList = v.supports || [];
             const gemsSection = document.getElementById('variant-gems-section');
             if (gemsSection) {
@@ -1081,7 +1082,7 @@
 
             // Equipo
             document.getElementById('variant-gear-box').innerHTML = v.gear.map(item => `
-                <div class="flex-1 flex flex-col justify-center px-2.5 py-1.5 2xl:py-2 rounded-xl bg-poe-cardInner border border-poe-border">
+                <div class="flex-1 shrink-0 flex flex-col justify-center px-2.5 py-1.5 2xl:py-2 rounded-xl bg-poe-cardInner border border-poe-border">
                     <strong class="${theme.heading} text-xs xl:text-[0.8rem] block mb-0.5">${escapeHtml(item.label)}</strong>
                     <span class="text-slate-200 text-xs xl:text-[0.76rem] leading-snug">${sanitizeRichText(item.val)}</span>
                 </div>
