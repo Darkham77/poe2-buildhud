@@ -1420,90 +1420,899 @@
         // =====================================================================
         const EXTRACTOR_SCRIPT = `(async () => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const normSpace = s => String(s || '').replace(/[\\u00A0\\t ]+/g, ' ').trim();
+  const normKey = s => normSpace(s).toLowerCase();
+  const slugify = s => normSpace(s).toLowerCase().replace(/['’\`]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  const initialUrl = location.href;
   const banner = document.createElement('div');
   banner.style.cssText = 'position:fixed;top:16px;right:16px;z-index:999999;background:#0f172a;color:#38bdf8;border:2px solid #38bdf8;border-radius:12px;padding:12px 16px;font:700 13px sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.6)';
   banner.textContent = '⏳ Extrayendo variantes de Mobalytics...';
   document.body.appendChild(banner);
 
-  // Busca el primer tablist visible con tabs de variantes y deduplica por nombre
-  const tablists = [...document.querySelectorAll('[role="tablist"]')].filter(el => el.offsetParent !== null);
-  let tabs = [];
-  for (const tl of tablists) {
-    const candidate = [...tl.querySelectorAll('[role="tab"]')].filter(t => t.innerText.trim().length > 0);
-    if (candidate.length >= 2) { tabs = candidate; break; }
-  }
-  if (tabs.length === 0) {
-    tabs = [...document.querySelectorAll('[role="tab"]')].filter(t => t.offsetParent !== null && t.innerText.trim().length > 0);
-  }
-  const seen = new Set();
-  const uniqueTabs = tabs.filter(t => {
-    const k = t.innerText.trim();
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-
-  const out = [];
-  out.push('URL: ' + location.href);
-  out.push('TITULO: ' + document.title);
-  out.push('VARIANTES_DETECTADAS: ' + uniqueTabs.map(t => t.innerText.trim()).join(' | '));
-  out.push('====================================================');
-
-  const collectIcons = () => {
-    const map = new Map();
-    document.querySelectorAll('img').forEach(img => {
-      const src = img.currentSrc || img.src || '';
-      if (!src || (!src.includes('.webp') && !src.includes('.png'))) return;
-      if (src.includes('avatar') || src.includes('logo') || src.includes('banner') || src.includes('BlankGem')) return;
-      const alt = (img.alt || img.closest('[title]')?.getAttribute('title') || img.parentElement?.innerText || '').trim().replace(/\\s+/g, ' ');
-      if (alt && !map.has(alt)) map.set(alt, src);
-    });
-    return [...map.entries()].slice(0, 80).map(([k, v]) => k + ' => ' + v);
+  const isVisible = el => {
+    if (!el || el.nodeType !== 1) return false;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
+    return el.getClientRects().length > 0;
   };
 
-  const cleanSectionText = (raw) => {
-    let t = raw || '';
-    const cutMarkers = ['\\nComments\\n', '\\nFeatured Builds\\n', '\\nBecome a Creator\\n', '\\nTable of Contents\\n'];
+  const getMainRoot = () => document.querySelector('main') || document.body;
+
+  const isNonVariantTablist = names => {
+    const low = names.map(n => normKey(n));
+    if (low.every(n => /^set\\s*[12i]+$/i.test(n))) return true;
+    if (low.some(n => n === 'choices' || n === 'skill points' || n === 'character upgrades')) return true;
+    return false;
+  };
+
+  const findExactHeading = (root, regex, afterEl = null, beforeEl = null) => {
+    const els = [...root.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"],div,span,p')];
+    let fallback = null;
+    for (const el of els) {
+      if (!isVisible(el)) continue;
+      if (afterEl && (!(afterEl.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) || afterEl.contains(el))) continue;
+      if (beforeEl && (!(el.compareDocumentPosition(beforeEl) & Node.DOCUMENT_POSITION_FOLLOWING) || beforeEl.contains(el))) continue;
+      const txt = normSpace(el.innerText || el.textContent);
+      if (!txt || txt.length > 80 || txt.includes('\\n')) continue;
+      if (!regex.test(txt)) continue;
+      if (/^H[1-6]$/.test(el.tagName) || el.getAttribute('role') === 'heading') return el;
+      if (!fallback && el.children.length <= 2) fallback = el;
+    }
+    return fallback;
+  };
+
+  const findVariantTablist = () => {
+    const root = getMainRoot();
+    const bvHeading = findExactHeading(root, /^Build Variants$/i);
+    const tablists = [...root.querySelectorAll('[role="tablist"]')].filter(isVisible);
+
+    const extractValidTabs = tl => {
+      const seen = new Set();
+      const tabs = [];
+      for (const t of tl.querySelectorAll('[role="tab"]')) {
+        if (!isVisible(t)) continue;
+        const name = normSpace(t.innerText || t.textContent);
+        if (!name || seen.has(name)) continue;
+        seen.add(name);
+        tabs.push({ el: t, name });
+      }
+      return tabs;
+    };
+
+    if (bvHeading) {
+      for (const tl of tablists) {
+        if (!(bvHeading.compareDocumentPosition(tl) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+        const tabs = extractValidTabs(tl);
+        if (tabs.length >= 2 && !isNonVariantTablist(tabs.map(t => t.name))) {
+          return { tablist: tl, bvHeading, tabs };
+        }
+      }
+    }
+
+    for (const tl of tablists) {
+      const tabs = extractValidTabs(tl);
+      if (tabs.length >= 2 && !isNonVariantTablist(tabs.map(t => t.name))) {
+        return { tablist: tl, bvHeading, tabs };
+      }
+    }
+
+    return { tablist: null, bvHeading, tabs: [] };
+  };
+
+  const getBoundaries = (tablist, bvHeading) => {
+    const root = getMainRoot();
+    const startAnchor = tablist || bvHeading || null;
+    const hardCutAnchor = findExactHeading(root, /^(Comments|Featured Builds|Become a Creator|Table of Contents|Related Builds|More Builds)$/i, startAnchor);
+    const questAnchor = findExactHeading(root, /^Quest Rewards$/i, startAnchor, hardCutAnchor);
+    const changelogAnchor = findExactHeading(root, /^Changelog$/i, startAnchor, hardCutAnchor);
+
+    const endCandidates = [questAnchor, changelogAnchor, hardCutAnchor].filter(Boolean);
+    endCandidates.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+    const variantIconEndAnchor = endCandidates[0] || null;
+    return { root, startAnchor, hardCutAnchor, questAnchor, changelogAnchor, variantIconEndAnchor };
+  };
+
+  const isNodeInRange = (node, root, startAnchor, endAnchor) => {
+    if (!node || !root.contains(node)) return false;
+    if (startAnchor) {
+      if (startAnchor.contains(node)) return false;
+      if (!(startAnchor.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+    }
+    if (endAnchor) {
+      if (endAnchor.contains(node)) return false;
+      if (!(node.compareDocumentPosition(endAnchor) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+    }
+    return true;
+  };
+
+  const isNodeBeforeAnchor = (node, root, anchor) => {
+    if (!node || !anchor || !root.contains(node)) return false;
+    if (anchor.contains(node)) return false;
+    return Boolean(node.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+
+  const isValidIconUrl = rawUrl => {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    let url = rawUrl.trim();
+    if (!url || url.startsWith('data:')) return '';
+    try { url = new URL(url, location.href).href; } catch (_) { return ''; }
+    if (!/^https?:\\/\\//i.test(url)) return '';
+    if (!/\\.(webp|png)(?:[?#\\/]|$)/i.test(url) && !/\\.(webp|png)/i.test(url)) return '';
+    if (/BlankGem|avatar|logo|banner|favicon|placeholder|watermark|youtube|twitch|discord|patreon|twitter/i.test(url)) return '';
+    return url;
+  };
+
+  const extractUrlFromEl = el => {
+    if (!el || el.nodeType !== 1) return '';
+    if (el.tagName === 'IMG') {
+      const candidates = [
+        el.currentSrc,
+        el.src,
+        el.getAttribute('src'),
+        el.dataset && el.dataset.src,
+        el.dataset && el.dataset.lazySrc,
+        (el.getAttribute('srcset') || '').split(',')[0].trim().split(/\\s+/)[0]
+      ];
+      for (const c of candidates) {
+        const valid = isValidIconUrl(c);
+        if (valid) return valid;
+      }
+      return '';
+    }
+    const bg = getComputedStyle(el).backgroundImage || '';
+    const m = bg.match(/url\\((?:"|')?([^"')]+)(?:"|')?\\)/i);
+    return m ? isValidIconUrl(m[1]) : '';
+  };
+
+  const isGenericLabel = label => {
+    const s = normSpace(label);
+    if (!s || s.length < 2 || s.length > 70 || s.includes('\\n')) return true;
+    return /^(item|icon|image|img|gem|skill|support|slot|weapon|armour|armor|flask|charm|jewel|rune|node|passive|avatar|logo|banner|button|close|expand|collapse|arrow|chevron|new|focus mode|track build|set\\s*[12i]+|level\\s*\\d+|spirit\\s*\\d+|\\d+|\\+\\d+)$/i.test(s);
+  };
+
+  const isSlugLike = label => {
+    const s = normSpace(label);
+    if (!s) return true;
+    if (/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(s)) return true;
+    if (/^[a-z][a-z0-9-]*$/.test(s) && s === s.toLowerCase() && !s.includes(' ')) return true;
+    return false;
+  };
+
+  const resolveExactLabel = (el, slugToDisplay) => {
+    const rawAlt = el.tagName === 'IMG' ? normSpace(el.getAttribute('alt') || el.alt || '') : '';
+    if (rawAlt) {
+      const mapped = slugToDisplay.get(slugify(rawAlt));
+      if (mapped) return mapped;
+      if (!isGenericLabel(rawAlt) && !isSlugLike(rawAlt)) return rawAlt;
+    }
+
+    const attrCandidates = [
+      el.getAttribute('title'),
+      el.getAttribute('aria-label'),
+      el.closest('[title]') && el.closest('[title]').getAttribute('title'),
+      el.closest('[aria-label]') && el.closest('[aria-label]').getAttribute('aria-label')
+    ];
+    for (const c of attrCandidates) {
+      const cleaned = normSpace(c);
+      if (!cleaned) continue;
+      const mapped = slugToDisplay.get(slugify(cleaned));
+      if (mapped) return mapped;
+      if (!isGenericLabel(cleaned) && !isSlugLike(cleaned)) return cleaned;
+    }
+
+    let cur = el.parentElement;
+    for (let depth = 0; depth < 3 && cur; depth++, cur = cur.parentElement) {
+      const imgs = cur.querySelectorAll('img');
+      if (imgs.length > 1) break;
+      const txt = normSpace(cur.innerText || cur.textContent);
+      if (!txt || txt.includes('\\n') || isGenericLabel(txt)) continue;
+      if (rawAlt && slugify(txt) === slugify(rawAlt)) return txt;
+      if (!isSlugLike(txt) && txt.length <= 55) return txt;
+    }
+    return '';
+  };
+
+  const expandPriorityAndSkills = async () => {
+    const btns = [...document.querySelectorAll('button, [role="button"]')].filter(
+      b => isVisible(b) && /^(Expand(\\s+(Priority|Skills|All))?|Show\\s+Rewards)$/i.test(normSpace(b.innerText || b.textContent))
+    );
+    if (btns.length > 0) {
+      btns.forEach(b => b.click());
+      await sleep(450);
+    }
+  };
+
+  const cutHardFooterText = raw => {
+    let t = String(raw || '').replace(/\\r\\n?/g, '\\n');
+    const cutMarkers = ['\\nComments\\n', '\\nFeatured Builds\\n', '\\nBecome a Creator\\n', '\\nTable of Contents\\n', '\\nRelated Builds\\n', '\\nMore Builds\\n'];
     for (const m of cutMarkers) {
       const idx = t.indexOf(m);
       if (idx > 200) t = t.slice(0, idx);
     }
-    const startIdx = t.indexOf('Build Overview');
-    if (startIdx > 0 && startIdx < 1500) t = t.slice(startIdx);
-    return t.replace(/\\n{3,}/g, '\\n\\n').trim();
+    return t;
   };
 
-  const expandPriority = async () => {
-    const btns = [...document.querySelectorAll('button, [role="button"]')].filter(
-      b => b.offsetParent !== null && /^(Expand(\s+(Priority|Skills|All))?|Show Rewards)$/i.test(b.innerText.trim())
+  const stripVariantTabBarFromStart = (lines, variantNameSet) => {
+    let idx = 0;
+    while (idx < lines.length && (!lines[idx].trim() || variantNameSet.has(normSpace(lines[idx])))) {
+      idx++;
+    }
+    return lines.slice(idx);
+  };
+
+  const cleanUiChromeLines = (text, variantNameSet) => {
+    const rawLines = String(text || '').replace(/\\r\\n?/g, '\\n').split('\\n');
+    const out = [];
+    const uiOnly = /^(Focus Mode|New|Track Build|Collapse Skills|Expand Skills|Expand Priority|Collapse Priority|Hide Rewards|Show Rewards)$/i;
+    for (let i = 0; i < rawLines.length; i++) {
+      const trimmed = normSpace(rawLines[i]);
+      if (uiOnly.test(trimmed)) continue;
+      if (variantNameSet.size >= 2 && variantNameSet.has(trimmed)) {
+        let j = i;
+        let runCount = 0;
+        while (j < rawLines.length && variantNameSet.has(normSpace(rawLines[j]))) {
+          runCount++;
+          j++;
+        }
+        if (runCount >= 2) {
+          i = j - 1;
+          continue;
+        }
+      }
+      out.push(rawLines[i].replace(/[ \\t]+$/g, ''));
+    }
+    return out.join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+  };
+
+  const splitMainTextSections = (mainText, variantNameSet) => {
+    let t = cutHardFooterText(mainText);
+    const startOverview = t.indexOf('Build Overview');
+    if (startOverview > 0 && startOverview < 1800) t = t.slice(startOverview);
+
+    const lines = t.split('\\n');
+    let bvIdx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (normSpace(lines[i]) === 'Build Variants') { bvIdx = i; break; }
+    }
+
+    let generalHeader = '';
+    let afterBvLines = lines;
+    if (bvIdx >= 0) {
+      generalHeader = lines.slice(0, bvIdx).join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+      afterBvLines = stripVariantTabBarFromStart(lines.slice(bvIdx + 1), variantNameSet);
+    }
+
+    let questIdx = -1;
+    let changelogIdx = -1;
+    for (let i = 0; i < afterBvLines.length; i++) {
+      const ln = normSpace(afterBvLines[i]);
+      if (questIdx < 0 && ln === 'Quest Rewards') questIdx = i;
+      if (changelogIdx < 0 && ln === 'Changelog') changelogIdx = i;
+    }
+
+    const bodyCut = [questIdx, changelogIdx].filter(x => x >= 0).sort((a, b) => a - b)[0];
+    const bodyLines = bodyCut !== undefined ? afterBvLines.slice(0, bodyCut) : afterBvLines;
+
+    let questRewardsText = '';
+    if (questIdx >= 0) {
+      const qEnd = changelogIdx > questIdx ? changelogIdx : afterBvLines.length;
+      questRewardsText = cleanUiChromeLines(afterBvLines.slice(questIdx, qEnd).join('\\n'), variantNameSet);
+    }
+
+    let changelogText = '';
+    if (changelogIdx >= 0) {
+      const cEnd = questIdx > changelogIdx ? questIdx : afterBvLines.length;
+      changelogText = cleanUiChromeLines(afterBvLines.slice(changelogIdx, cEnd).join('\\n'), variantNameSet);
+    }
+
+    return {
+      generalHeader,
+      variantBodyRaw: bodyLines.join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim(),
+      questRewardsText,
+      changelogText
+    };
+  };
+
+  const extractVariantHeaderAndRange = (tabName, variantBodyRaw, startAnchor, variantIconEndAnchor, variantNameSet) => {
+    const stopSection = /^(Skill Gems|Equipment|Crafting|Passive Tree|Quest Rewards|Changelog|Rotation|Single target|Map clear|AoE|Solving Mana|Gem Priority|Weapon Set|Ascendancy Order|Weapon Breakpoint|Notable League Mechanics|.*Gem Progression.*)$/i;
+    const bodyLines = variantBodyRaw.split('\\n').map(l => normSpace(l)).filter(Boolean);
+    const introLines = [];
+    for (const ln of bodyLines) {
+      if (stopSection.test(ln)) break;
+      if (variantNameSet.has(ln)) continue;
+      introLines.push(ln);
+      if (introLines.length >= 8) break;
+    }
+
+    let heading = '';
+    const root = getMainRoot();
+    const domHeadings = [...root.querySelectorAll('h1,h2,h3,h4,[role="heading"]')].filter(el =>
+      isVisible(el) && isNodeInRange(el, root, startAnchor, variantIconEndAnchor)
     );
-    if (btns.length > 0) {
-      btns.forEach(b => b.click());
-      await sleep(400);
+    for (const h of domHeadings) {
+      const txt = normSpace(h.innerText || h.textContent);
+      if (!txt || variantNameSet.has(txt)) continue;
+      if (stopSection.test(txt)) break;
+      heading = txt;
+      break;
     }
+    if (!heading && introLines.length > 0) {
+      const first = introLines[0];
+      if (first.length <= 80 && !/^▲/.test(first) && !/^https?:\\/\\//i.test(first) && !/^This is our\\b/i.test(first) && !/^Grab\\b/i.test(first)) {
+        heading = first;
+      }
+    }
+
+    const matchExplicitRange = str => {
+      if (!str) return '';
+      const m1 = str.match(/\\b(?:Levels?|Lvl\\.?|Lv\\.?)\\s*\\d{1,3}\\s*(?:[-–—~]|to)\\s*\\d{1,3}\\b/i);
+      if (m1) return normSpace(m1[0]);
+      const m2 = str.match(/\\b(?:Levels?|Lvl\\.?|Lv\\.?)\\s*\\d{1,3}\\+/i);
+      if (m2) return normSpace(m2[0]);
+      const m3 = str.match(/\\(\\s*(\\d{1,3}\\s*[-–—]\\s*\\d{1,3}\\+?)\\s*\\)/);
+      if (m3) return normSpace(m3[1]);
+      return '';
+    };
+
+    let levelRange = matchExplicitRange(tabName) || matchExplicitRange(heading);
+    if (!levelRange) {
+      for (const ln of introLines.slice(0, 6)) {
+        if (/unlock|skill gem|spirit gem|support|dagger|weapon|orb|rune/i.test(ln)) continue;
+        const found = matchExplicitRange(ln);
+        if (found) { levelRange = found; break; }
+      }
+    }
+
+    return {
+      heading: heading || '[sin encabezado propio]',
+      levelRange: levelRange || '[sin rango explícito en guía]'
+    };
   };
 
-  if (uniqueTabs.length === 0) {
-    await expandPriority();
-    out.push('--- CONTENIDO UNICO ---');
-    out.push(cleanSectionText((document.querySelector('main') || document.body).innerText));
-    out.push('--- ICONOS ---');
-    out.push(...collectIcons());
-  } else {
-    for (let i = 0; i < uniqueTabs.length; i++) {
-      const tab = uniqueTabs[i];
-      const name = tab.innerText.trim();
-      banner.textContent = \`⏳ Leyendo variante \${i + 1}/\${uniqueTabs.length}: \${name}\`;
-      tab.scrollIntoView({ block: 'center' });
-      tab.click();
-      await sleep(900);
-      await expandPriority();
-      out.push(\`\\n================ VARIANTE \${i + 1}: \${name} ================\`);
-      out.push('URL_VARIANTE: ' + location.href);
-      out.push(cleanSectionText((document.querySelector('main') || document.body).innerText));
-      out.push('--- ICONOS_DETECTADOS ---');
-      out.push(...collectIcons());
+  const findSkillGemsRoot = (root, startAnchor, endAnchor) => {
+    const heading = findExactHeading(root, /^Skill Gems$/i, startAnchor, endAnchor);
+    if (!heading) return null;
+    let cur = heading.parentElement;
+    let best = null;
+    for (let depth = 0; depth < 7 && cur && cur !== root && cur !== document.body; depth++, cur = cur.parentElement) {
+      const txt = cur.innerText || '';
+      const hasOtherMajor = /\\n(Equipment|Passive Tree|Quest Rewards|Changelog)\\n/.test('\\n' + txt + '\\n');
+      if (hasOtherMajor) break;
+      const hasSkillMarkers = /Collapse Skills|Expand Skills|Support Gem Capacity|Spirit Budget|\\n1\\n/.test('\\n' + txt + '\\n');
+      if (hasSkillMarkers) {
+        best = cur;
+        if (/Gem Priority/.test(txt) || /\\n2\\n/.test('\\n' + txt + '\\n')) break;
+      }
     }
+    return best || heading.parentElement;
+  };
+
+  const parseSkillGemsFromText = (rawText, variantNameSet) => {
+    const t = String(rawText || '').replace(/\\r\\n?/g, '\\n');
+    const gpMatch = t.match(/\\n(?:Gem Priority)\\s*(?:\\n|$)/i);
+    const skillsOnlyText = gpMatch ? t.slice(0, gpMatch.index) : t;
+    const gemPriorityRaw = gpMatch ? t.slice(gpMatch.index).trim() : '';
+
+    let capacity = '';
+    const capM = skillsOnlyText.match(/Support Gem Capacity[\\s\\S]*?Str\\s*(\\d+)[\\s\\S]*?Dex\\s*(\\d+)[\\s\\S]*?Int\\s*(\\d+)/i);
+    if (capM) capacity = \`Str \${capM[1]} | Dex \${capM[2]} | Int \${capM[3]}\`;
+
+    let spiritBudget = '';
+    const spM = skillsOnlyText.match(/Spirit Budget\\s*\\n+\\s*(\\d+)/i);
+    if (spM) spiritBudget = spM[1];
+
+    let listText = skillsOnlyText;
+    const afterToggle = listText.match(/(?:Collapse Skills|Expand Skills)\\s*\\n([\\s\\S]*)/i);
+    if (afterToggle) {
+      listText = afterToggle[1];
+    } else if (spM) {
+      listText = listText.slice(spM.index + spM[0].length);
+    } else if (capM) {
+      listText = listText.slice(capM.index + capM[0].length);
+    }
+
+    const lines = listText.split('\\n').map(l => normSpace(l)).filter(Boolean);
+    const metaRegex = /^(Level\\s+\\d+|Lvl\\.?\\s*\\d+|Lv\\.?\\s*\\d+|Spirit\\s+\\d+|Weapon\\s+Set\\s*[12I]+|Set\\s*[12I]+|Quality\\s+\\d+%?|Req\\.?\\s+.*|Tier\\s+[IVX\\d]+)$/i;
+    const uiSkip = /^(Skill Gems|Focus Mode|New|Track Build|Collapse Skills|Expand Skills|Expand Priority|Collapse Priority|Support Gem Capacity|Spirit Budget|•|·|\\||-)$/i;
+
+    const skills = [];
+    let expected = 1;
+    let current = null;
+
+    for (const ln of lines) {
+      if (uiSkip.test(ln)) continue;
+      if (ln === String(expected) && (!current || current.name)) {
+        current = { index: expected, name: '', meta: [], supports: [] };
+        skills.push(current);
+        expected++;
+        continue;
+      }
+      const inlineSlot = ln.match(/^(\\d+)\\s+(.+)$/);
+      if (inlineSlot && parseInt(inlineSlot[1], 10) === expected && (!current || current.name) && !metaRegex.test(inlineSlot[2])) {
+        current = { index: expected, name: normSpace(inlineSlot[2]), meta: [], supports: [] };
+        skills.push(current);
+        expected++;
+        continue;
+      }
+      if (!current) continue;
+      if (!current.name) {
+        if (!variantNameSet.has(ln)) current.name = ln;
+      } else if (metaRegex.test(ln)) {
+        current.meta.push(ln);
+      } else if (!variantNameSet.has(ln)) {
+        current.supports.push(ln);
+      }
+    }
+
+    let gemPriorityClean = '';
+    if (gemPriorityRaw) {
+      const gpLines = gemPriorityRaw
+        .split('\\n')
+        .map(l => normSpace(l))
+        .filter(l => l && /[a-z0-9]/i.test(l) && !/^(Gem Priority|Expand Priority|Collapse Priority|\\+\\d+)$/i.test(l));
+      gemPriorityClean = gpLines.join('\\n').trim();
+    }
+
+    return { capacity, spiritBudget, skills, gemPriorityClean, gemPriorityRaw };
+  };
+
+  const extractSkillGemsAndRowIcons = async (root, startAnchor, endAnchor, variantBodyRaw, variantNameSet) => {
+    const skillGemsRoot = findSkillGemsRoot(root, startAnchor, endAnchor);
+    if (skillGemsRoot) {
+      skillGemsRoot.scrollIntoView({ block: 'center' });
+      await sleep(250);
+      const expandSkillBtn = [...skillGemsRoot.querySelectorAll('button, [role="button"]')].find(
+        b => isVisible(b) && /^Expand(\\s+(Skills|Priority))?$/i.test(normSpace(b.innerText || b.textContent))
+      );
+      if (expandSkillBtn) {
+        expandSkillBtn.click();
+        await sleep(300);
+      }
+    }
+
+    let sourceText = skillGemsRoot ? (skillGemsRoot.innerText || '') : '';
+    let parsed = parseSkillGemsFromText(sourceText, variantNameSet);
+
+    if (parsed.skills.length === 0) {
+      const bodyLines = variantBodyRaw.split('\\n');
+      const sgStart = bodyLines.findIndex(l => normSpace(l) === 'Skill Gems');
+      if (sgStart >= 0) {
+        let sgEnd = bodyLines.length;
+        for (let i = sgStart + 1; i < bodyLines.length; i++) {
+          const ln = normSpace(bodyLines[i]);
+          if (/^(Passive Tree|Equipment|Crafting|Rotation|Quest Rewards|Changelog|Weapon Set|Ascendancy Order|.*Gem Progression.*)$/i.test(ln)) {
+            sgEnd = i;
+            break;
+          }
+        }
+        parsed = parseSkillGemsFromText(bodyLines.slice(sgStart, sgEnd).join('\\n'), variantNameSet);
+      }
+    }
+
+    const strictGemIcons = new Map();
+    const slugToDisplay = new Map();
+    for (const sk of parsed.skills) {
+      if (sk.name) slugToDisplay.set(slugify(sk.name), sk.name);
+      for (const sup of sk.supports) slugToDisplay.set(slugify(sup), sup);
+    }
+
+    let gemPriorityRoot = null;
+    if (skillGemsRoot) {
+      const gpHeading = findExactHeading(skillGemsRoot, /^Gem Priority$/i);
+      if (gpHeading) {
+        let cur = gpHeading.parentElement;
+        while (cur && cur !== skillGemsRoot) {
+          const txt = cur.innerText || '';
+          if (/Collapse Skills|Expand Skills/.test(txt) || (parsed.skills[0] && txt.includes(parsed.skills[0].name))) break;
+          gemPriorityRoot = cur;
+          cur = cur.parentElement;
+        }
+        if (!gemPriorityRoot) gemPriorityRoot = gpHeading;
+      }
+
+      const inGemPriority = el => gemPriorityRoot && (gemPriorityRoot === el || gemPriorityRoot.contains(el));
+
+      const leafNodes = [...skillGemsRoot.querySelectorAll('*')].filter(el =>
+        isVisible(el) && !inGemPriority(el) && el.children.length === 0
+      );
+
+      for (let idx = 0; idx < parsed.skills.length; idx++) {
+        const sk = parsed.skills[idx];
+        const nextSk = parsed.skills[idx + 1];
+        const prevSk = parsed.skills[idx - 1];
+        const numLeaves = leafNodes.filter(el => normSpace(el.textContent) === String(sk.index));
+
+        let rowEl = null;
+        for (const leaf of numLeaves) {
+          let cur = leaf.parentElement;
+          let candidate = null;
+          for (let d = 0; d < 6 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
+            if (inGemPriority(cur)) break;
+            const txt = cur.innerText || '';
+            if (/Collapse Skills|Expand Skills|Gem Priority/.test(txt)) break;
+            const hasNext = nextSk && nextSk.name && txt.includes(nextSk.name) && new RegExp('(^|\\\\n)' + nextSk.index + '(\\\\n|\\\\s)').test(txt);
+            const hasPrev = prevSk && prevSk.name && txt.includes(prevSk.name) && new RegExp('(^|\\\\n)' + prevSk.index + '(\\\\n|\\\\s)').test(txt);
+            if (hasNext || hasPrev) break;
+            if (sk.name && txt.includes(sk.name)) candidate = cur;
+          }
+          if (candidate) { rowEl = candidate; break; }
+        }
+
+        if (!rowEl) continue;
+
+        const rowVisuals = [];
+        const seenNodes = new Set();
+        for (const el of rowEl.querySelectorAll('img, div, span')) {
+          if (!isVisible(el) || seenNodes.has(el)) continue;
+          if (el.tagName !== 'IMG' && el.querySelector('img')) continue;
+          const url = extractUrlFromEl(el);
+          if (!url) continue;
+          seenNodes.add(el);
+          rowVisuals.push({
+            el,
+            url,
+            alt: el.tagName === 'IMG' ? normSpace(el.getAttribute('alt') || el.alt || '') : '',
+            used: false
+          });
+        }
+
+        for (const sup of sk.supports) {
+          const supSlug = slugify(sup);
+          const supNorm = normKey(sup);
+          let match = rowVisuals.find(v => !v.used && v.alt && (normKey(v.alt) === supNorm || slugify(v.alt) === supSlug));
+          if (!match) {
+            match = rowVisuals.find(v => {
+              if (v.used) return false;
+              let c = v.el.parentElement;
+              for (let d = 0; d < 3 && c && c !== rowEl; d++, c = c.parentElement) {
+                if (normKey(c.innerText || c.textContent) === supNorm) return true;
+              }
+              return false;
+            });
+          }
+          if (match) {
+            match.used = true;
+            if (!strictGemIcons.has(sup)) strictGemIcons.set(sup, match.url);
+          }
+        }
+
+        if (sk.name && !strictGemIcons.has(sk.name)) {
+          const skSlug = slugify(sk.name);
+          const skNorm = normKey(sk.name);
+          const isSupportUrl = u => /\\/NewSupport\\/|\\/SkillIcons\\/Support\\//i.test(u);
+          let match = rowVisuals.find(v => !v.used && v.alt && (normKey(v.alt) === skNorm || slugify(v.alt) === skSlug));
+          if (!match) {
+            match = rowVisuals.find(v => {
+              if (v.used || isSupportUrl(v.url)) return false;
+              let c = v.el.parentElement;
+              for (let d = 0; d < 3 && c && c !== rowEl; d++, c = c.parentElement) {
+                const t = normSpace(c.innerText || c.textContent);
+                if (t && t.includes(sk.name) && !sk.supports.some(sp => t.includes(sp))) return true;
+              }
+              return false;
+            });
+          }
+          if (!match) {
+            match = rowVisuals.find(v => !v.used && !isSupportUrl(v.url) && /\\/Art\\/|\\/Gems\\/|\\/SkillIcons\\/|\\/poe-2\\/images\\/game\\//i.test(v.url));
+          }
+          if (match) {
+            match.used = true;
+            strictGemIcons.set(sk.name, match.url);
+          }
+        }
+      }
+
+      for (const img of skillGemsRoot.querySelectorAll('img')) {
+        if (!isVisible(img) || inGemPriority(img)) continue;
+        const url = extractUrlFromEl(img);
+        if (!url) continue;
+        const rawAlt = normSpace(img.getAttribute('alt') || img.alt || '');
+        const mapped = rawAlt ? slugToDisplay.get(slugify(rawAlt)) : '';
+        if (mapped && !strictGemIcons.has(mapped)) strictGemIcons.set(mapped, url);
+      }
+    }
+
+    return { ...parsed, skillGemsRoot, strictGemIcons, slugToDisplay };
+  };
+
+  const removeSkillGemsBlockFromBody = (variantBodyRaw, skillData, variantNameSet) => {
+    if (!skillData || skillData.skills.length === 0) return variantBodyRaw;
+    const lines = variantBodyRaw.split('\\n');
+    const sgIdx = lines.findIndex(l => normSpace(l) === 'Skill Gems');
+    if (sgIdx < 0) return variantBodyRaw;
+
+    const lastSkill = skillData.skills[skillData.skills.length - 1];
+    const lastSupport = lastSkill.supports.length > 0 ? lastSkill.supports[lastSkill.supports.length - 1] : '';
+    const stopNextSection = /^(Passive Tree|Equipment|Crafting|Rotation|Quest Rewards|Changelog|Weapon Set|Ascendancy Order|Notable League Mechanics|.*Gem Progression.*)$/i;
+
+    let endIdx = sgIdx;
+    let foundLastSkillNum = false;
+    let foundLastSkillName = false;
+    let remainingSupports = lastSkill.supports.slice();
+
+    for (let i = sgIdx + 1; i < lines.length; i++) {
+      const ln = normSpace(lines[i]);
+      if (!ln) { endIdx = i; continue; }
+
+      if (foundLastSkillName && remainingSupports.length === 0) {
+        if (/^(Gem Priority|Expand Priority|Collapse Priority|\\+\\d+)$/i.test(ln)) {
+          endIdx = i;
+          continue;
+        }
+        if (skillData.gemPriorityClean) {
+          const gpSet = new Set(skillData.gemPriorityClean.split('\\n').map(x => normSpace(x)).filter(Boolean));
+          if (gpSet.has(ln)) { endIdx = i; continue; }
+        }
+        if (/^(Level\\s+\\d+|Lvl\\.?\\s*\\d+|Spirit\\s+\\d+|Weapon\\s+Set\\s*[12I]+|Set\\s*[12I]+|•|·)$/i.test(ln)) {
+          endIdx = i;
+          continue;
+        }
+        break;
+      }
+
+      if (stopNextSection.test(ln) && i > sgIdx + 3) break;
+
+      if (!foundLastSkillNum && (ln === String(lastSkill.index) || ln.startsWith(lastSkill.index + ' '))) {
+        foundLastSkillNum = true;
+        if (ln.includes(lastSkill.name)) foundLastSkillName = true;
+        endIdx = i;
+        continue;
+      }
+      if (foundLastSkillNum && !foundLastSkillName && ln === lastSkill.name) {
+        foundLastSkillName = true;
+        endIdx = i;
+        continue;
+      }
+      if (foundLastSkillName && remainingSupports.length > 0) {
+        if (ln === remainingSupports[0]) {
+          remainingSupports.shift();
+          endIdx = i;
+          continue;
+        }
+        if (lastSupport && ln === lastSupport) {
+          remainingSupports = [];
+          endIdx = i;
+          continue;
+        }
+      }
+      endIdx = i;
+    }
+
+    if (!foundLastSkillName) return variantBodyRaw;
+    const before = lines.slice(0, sgIdx).join('\\n').trimEnd();
+    const after = lines.slice(endIdx + 1).join('\\n').trimStart();
+    const marker = '[Bloque Skill Gems extraído arriba en SKILL_GEMS_CONFIGURADAS]';
+    return [before, marker, after].filter(Boolean).join('\\n\\n');
+  };
+
+  const collectScopedIcons = (root, predicate, slugToDisplay) => {
+    const byNorm = new Map();
+    const ordered = [];
+    for (const img of root.querySelectorAll('img')) {
+      if (!isVisible(img) || !predicate(img)) continue;
+      const url = extractUrlFromEl(img);
+      if (!url) continue;
+      const label = resolveExactLabel(img, slugToDisplay);
+      if (!label || isGenericLabel(label) || isSlugLike(label)) continue;
+      const key = normKey(label);
+      if (!byNorm.has(key)) {
+        byNorm.set(key, { label, url });
+        ordered.push({ label, url });
+      }
+    }
+    return { byNorm, ordered };
+  };
+
+  const buildVariantIconsReport = (skillData, root, startAnchor, variantIconEndAnchor) => {
+    const scoped = collectScopedIcons(
+      root,
+      img => isNodeInRange(img, root, startAnchor, variantIconEndAnchor),
+      skillData.slugToDisplay
+    );
+
+    const configuredOrdered = [];
+    const configuredNormSet = new Set();
+    const addConfigured = name => {
+      const clean = normSpace(name);
+      if (!clean) return;
+      const k = normKey(clean);
+      if (configuredNormSet.has(k)) return;
+      configuredNormSet.add(k);
+      const url = skillData.strictGemIcons.get(clean) || (scoped.byNorm.get(k) && scoped.byNorm.get(k).url) || '';
+      configuredOrdered.push({ label: clean, url: url || 'NO_DETECTADO' });
+    };
+
+    for (const sk of skillData.skills) {
+      addConfigured(sk.name);
+      for (const sup of sk.supports) addConfigured(sup);
+    }
+
+    const otherOrdered = scoped.ordered.filter(entry => !configuredNormSet.has(normKey(entry.label)));
+    return { configuredOrdered, otherOrdered };
+  };
+
+  const formatSkillGemsBlock = skillData => {
+    const lines = [];
+    lines.push('--- SKILL_GEMS_CONFIGURADAS (BLOQUE ESTRUCTURADO) ---');
+    if (!skillData || skillData.skills.length === 0) {
+      lines.push('[No se detectó bloque Skill Gems en esta variante]');
+      lines.push('--- FIN_SKILL_GEMS_CONFIGURADAS ---');
+      return lines;
+    }
+    if (skillData.capacity) lines.push('SUPPORT_GEM_CAPACITY: ' + skillData.capacity);
+    if (skillData.spiritBudget) lines.push('SPIRIT_BUDGET: ' + skillData.spiritBudget);
+    for (const sk of skillData.skills) {
+      const metaStr = sk.meta.length > 0 ? ' (' + sk.meta.join(' • ') + ')' : '';
+      lines.push(\`\${sk.index}. \${sk.name}\${metaStr}\`);
+      if (sk.supports.length === 0) {
+        lines.push('   - (sin supports)');
+      } else {
+        for (const sup of sk.supports) {
+          lines.push('   - ' + sup);
+        }
+      }
+    }
+    lines.push('--- FIN_SKILL_GEMS_CONFIGURADAS ---');
+    if (skillData.gemPriorityClean) {
+      lines.push('--- GEM_PRIORITY ---');
+      lines.push(skillData.gemPriorityClean);
+      lines.push('--- FIN_GEM_PRIORITY ---');
+    }
+    return lines;
+  };
+
+  const initialDiscovery = findVariantTablist();
+  const variantNames = initialDiscovery.tabs.map(t => t.name);
+  const variantNameSet = new Set(variantNames);
+
+  let generalHeaderCaptured = '';
+  let generalIconsCaptured = [];
+  const capturedVariants = [];
+
+  const captureCurrentVariant = async (index, name) => {
+    await expandPriorityAndSkills();
+    const currentNav = findVariantTablist();
+    const bounds = getBoundaries(currentNav.tablist, currentNav.bvHeading);
+
+    const rawMainText = (bounds.root.innerText || '');
+    const split = splitMainTextSections(rawMainText, variantNameSet);
+
+    if (!generalHeaderCaptured && split.generalHeader) {
+      generalHeaderCaptured = split.generalHeader;
+    }
+    if (generalIconsCaptured.length === 0 && bounds.startAnchor) {
+      const genIcons = collectScopedIcons(
+        bounds.root,
+        img => isNodeBeforeAnchor(img, bounds.root, bounds.startAnchor),
+        new Map()
+      );
+      generalIconsCaptured = genIcons.ordered;
+    }
+
+    const skillData = await extractSkillGemsAndRowIcons(
+      bounds.root,
+      bounds.startAnchor,
+      bounds.variantIconEndAnchor,
+      split.variantBodyRaw,
+      variantNameSet
+    );
+
+    const headerInfo = extractVariantHeaderAndRange(
+      name,
+      split.variantBodyRaw,
+      bounds.startAnchor,
+      bounds.variantIconEndAnchor,
+      variantNameSet
+    );
+
+    const bodyWithoutSkills = removeSkillGemsBlockFromBody(split.variantBodyRaw, skillData, variantNameSet);
+    const cleanBody = cleanUiChromeLines(bodyWithoutSkills, variantNameSet);
+    const iconsReport = buildVariantIconsReport(skillData, bounds.root, bounds.startAnchor, bounds.variantIconEndAnchor);
+
+    capturedVariants.push({
+      index,
+      name,
+      url: location.href,
+      heading: headerInfo.heading,
+      levelRange: headerInfo.levelRange,
+      skillData,
+      bodyText: cleanBody,
+      questRewardsText: split.questRewardsText,
+      changelogText: split.changelogText,
+      iconsReport
+    });
+  };
+
+  if (variantNames.length === 0) {
+    banner.textContent = '⏳ Leyendo guía (variante única)...';
+    await captureCurrentVariant(1, 'Unica');
+  } else {
+    for (let i = 0; i < variantNames.length; i++) {
+      const targetName = variantNames[i];
+      banner.textContent = \`⏳ Leyendo variante \${i + 1}/\${variantNames.length}: \${targetName}\`;
+      const liveNav = findVariantTablist();
+      const targetTab = liveNav.tabs.find(t => t.name === targetName);
+      if (targetTab) {
+        const prevUrl = location.href;
+        targetTab.el.scrollIntoView({ block: 'center' });
+        targetTab.el.click();
+        await sleep(500);
+        for (let wait = 0; wait < 8; wait++) {
+          const selected = targetTab.el.getAttribute('aria-selected') === 'true';
+          if (selected && (location.href !== prevUrl || wait >= 2)) break;
+          await sleep(180);
+        }
+        await sleep(350);
+      }
+      await captureCurrentVariant(i + 1, targetName);
+    }
+  }
+
+  const allEqualNonEmpty = values => {
+    const nonEmpty = values.map(v => normSpace(v)).filter(Boolean);
+    if (nonEmpty.length === 0) return { shared: false, value: '' };
+    const first = nonEmpty[0];
+    const allSame = nonEmpty.every(v => v === first);
+    return { shared: allSame && capturedVariants.length > 1, value: values.find(v => normSpace(v) === first) || '' };
+  };
+
+  const sharedQuest = allEqualNonEmpty(capturedVariants.map(v => v.questRewardsText));
+  const sharedChangelog = allEqualNonEmpty(capturedVariants.map(v => v.changelogText));
+
+  const out = [];
+  out.push('URL: ' + initialUrl);
+  out.push('TITULO: ' + document.title);
+  out.push('VARIANTES_DETECTADAS: ' + (variantNames.length > 0 ? variantNames.join(' | ') : 'Unica'));
+  out.push('====================================================');
+
+  if (generalHeaderCaptured || sharedQuest.shared || sharedChangelog.shared || generalIconsCaptured.length > 0) {
+    out.push('');
+    out.push('================ INFO_GENERAL_GUIA (CAPTURADA UNA SOLA VEZ) ================');
+    if (generalHeaderCaptured) out.push(generalHeaderCaptured);
+    if (sharedQuest.shared || sharedChangelog.shared) {
+      out.push('');
+      out.push('--- SECCIONES_COMUNES_PIE (CAPTURADAS UNA SOLA VEZ) ---');
+      if (sharedQuest.shared) out.push(sharedQuest.value);
+      if (sharedChangelog.shared) out.push(sharedChangelog.value);
+    }
+    if (generalIconsCaptured.length > 0) {
+      out.push('');
+      out.push('--- ICONOS_GENERALES_GUIA ---');
+      for (const ic of generalIconsCaptured) out.push(ic.label + ' => ' + ic.url);
+    }
+    out.push('================ FIN_INFO_GENERAL_GUIA ================');
+  }
+
+  for (const v of capturedVariants) {
+    out.push('');
+    out.push(\`================ VARIANTE \${v.index}: \${v.name} ================\`);
+    out.push('TAB_VARIANTE: ' + v.name);
+    out.push('URL_VARIANTE: ' + v.url);
+    out.push('ENCABEZADO_VARIANTE: ' + v.heading);
+    out.push('RANGO_NIVEL_GUIA: ' + v.levelRange);
+    out.push(\`>>> INICIO_CONTENIDO_PROPIO_VARIANTE (\${v.name}) <<<\`);
+    out.push(...formatSkillGemsBlock(v.skillData));
+    out.push('--- RESTO_CONTENIDO_VARIANTE ---');
+    if (v.bodyText) out.push(v.bodyText);
+    if (!sharedQuest.shared && v.questRewardsText) out.push('\\n' + v.questRewardsText);
+    if (!sharedChangelog.shared && v.changelogText) out.push('\\n' + v.changelogText);
+    out.push('--- ICONOS_DETECTADOS ---');
+    out.push('# Skill Gems y Supports configuradas en esta variante');
+    if (v.iconsReport.configuredOrdered.length === 0) {
+      out.push('[Sin Skill Gems configuradas en esta variante]');
+    } else {
+      for (const ic of v.iconsReport.configuredOrdered) {
+        out.push(ic.label + ' => ' + ic.url);
+      }
+    }
+    if (v.iconsReport.otherOrdered.length > 0) {
+      out.push('# Otros iconos detectados en esta variante');
+      for (const ic of v.iconsReport.otherOrdered) {
+        out.push(ic.label + ' => ' + ic.url);
+      }
+    }
+    out.push(\`>>> FIN_CONTENIDO_PROPIO_VARIANTE (\${v.name}) <<<\`);
   }
 
   const blob = new Blob([out.join('\\n')], { type: 'text/plain;charset=utf-8' });
@@ -1514,7 +2323,7 @@
   URL.revokeObjectURL(a.href);
   banner.style.color = '#34d399';
   banner.style.borderColor = '#34d399';
-  banner.textContent = '✅ Descargado: mobalytics-build-completa.txt (' + uniqueTabs.length + ' variantes)';
+  banner.textContent = '✅ Descargado: mobalytics-build-completa.txt (' + capturedVariants.length + ' variantes)';
   setTimeout(() => banner.remove(), 5000);
 })();`;
 
