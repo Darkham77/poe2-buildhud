@@ -2777,19 +2777,29 @@
         // MODAL IMPORTAR + PROMPT MAESTRO PARA GEMINI
         // =====================================================================
         const MASTER_PROMPT = `Actuá como un experto en Path of Exile 2 y extractor de datos estructurados.
-Te voy a pasar el archivo completo extraído de una guía de Mobalytics (mobalytics-build-completa.txt, HTML o texto con todas las variantes).
+Te voy a pasar el archivo completo extraído de una guía de Mobalytics (mobalytics-build-completa.txt, con INFO_GENERAL_GUIA y cada VARIANTE separada en SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, RESTO_CONTENIDO_VARIANTE e ICONOS_DETECTADOS).
 
 REGLAS ESTRICTAS (NO ROMPER):
-1. Leé TODAS las variantes / tabs incluidas en el archivo (desde Level 1 hasta Endgame), revisando Skills, Support Gems exactas en orden, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Regex de vendedor y Ascendencia.
-2. NO inventes datos y NO arrastres skills o rotaciones de una variante anterior si ya no figuran en "Skill Gems" de ESA variante.
-3. Si la guía tiene pestañas que son solo "Snapshots" de árbol/cierre de acto sin gemas ni gear distintos (ej. "End of Act 1"), NO crees variantes vacías: consolidalas en su etapa correspondiente. No repitas niveles límite entre variantes (ej: usá 1–22, 23–45, 46–65).
-4. Si en ICONOS_DETECTADOS aparece la URL .webp/.png exacta de una gema o support (que NO sea BlankGem), copiala en su campo "icon". Si no aparece o tenés dudas, dejá "icon": "" (nunca inventes URLs).
-5. Orden y tamaño para 1 sola pantalla (1080p sin scroll):
-   - En cada variante, listá TODAS las "gems" activas, de Spirit y maldiciones de esa etapa (hasta 12, sin omitir ninguna de la rotación) y TODOS los "supports" de esa etapa (1 support por objeto en el array "supports", en orden de prioridad, sin omitir ninguno). Usá un "tag" corto (1-2 palabras, ej: "Principal", "Spirit 30", "Set 1", "Exposure") para que no ocupe de más.
-   - En "supports", si la guía incluye la sección "Gem Priority" (lista numerada 1, 2, 3...) o indica el orden global para conseguir las Uncut Support Gems, usá EXACTAMENTE esa numeración para "order" ("1°", "2°"...). Si no existe orden global, dejá "order": "" (vacío).
-   - Ordená "gems" por cuándo se consiguen primero (de menor a mayor nivel) e incluí opcionalmente "unlockLevel" (número de nivel en que se desbloquea) y "upgradeRank" (1, 2, 3... prioridad para subirla de nivel según Gem Priority).
-6. Redacción clara y natural: escribí en español rioplatense fácil de entender, explicando el "cómo" y el "por qué" en 2-3 líneas completas por nota (NO escribas estilo telegrama ni traducciones literales raras). Dejá en inglés los nombres propios del juego (gemas, ítems, nodos, stats como Spirit, Cast Speed, Life Regen), pero evitá jerga críptica o siglas ("IPD", "TBC", "procs", "adds"); usá palabras claras ("daño físico %", "por definir", "activar", "bichos extra").
-7. Podés usar <strong> y <em> en "text", "clearRotation", "bossRotation", "gemPriority", "val" y "criticalWarning". No uses otras etiquetas HTML.
+1. Leé TODAS las variantes / tabs incluidas en el archivo (en orden progresivo desde Level 1 hasta Endgame), revisando SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Regex de vendedor y Ascendencia. Si la guía no incluye regex de vendedor, dejá "regexStrict": "" y "regexBroad": "".
+2. NO inventes datos y NO arrastres skills, supports ni rotaciones de una variante anterior si ya no figuran en SKILL_GEMS_CONFIGURADAS de ESA variante. No mezcles en "gems" ni en "supports" gemas mencionadas solo en texto libre (Mini Guide, Changelog o comentarios) si no están configuradas en SKILL_GEMS_CONFIGURADAS de esa variante.
+3. Variantes y rangos de nivel:
+   - Si la guía tiene pestañas que son solo "Snapshots" de árbol/cierre de acto sin gemas ni equipo distintos (ej. "End of Act 1"), NO crees variantes vacías: consolidalas en su etapa correspondiente.
+   - Respetá los rangos literales de RANGO_NIVEL_GUIA sin repetir niveles límite entre variantes contiguas (ej: si la guía dice 1-15 y 15-30, ajustá a 1–14 y 15–29, o 1–15 y 16–30).
+   - Si una etapa de mapas/endgame trae RANGO_NIVEL_GUIA: [sin rango explícito en guía] (ej. Early, Mid, End Game), asigná cortes progresivos ordenados sin pisar la campaña ni contradecir el texto (ej: 66–79, 80–89, 90–100) y usá un "title" fiel a la etapa (ej. "Early Maps", "Mid Maps", "End Game (T16)").
+   - En "ascendancy" (de 1 a 4 nodos), si la guía no numera del 1° al 4° de forma cerrada, listá solo los nodos mencionados en el orden sugerido por el autor y aclarando en "note" si alguno es opcional/situacional, sin inventar nodos faltantes.
+   - En "levelAlerts", armá hitos concretos basados únicamente en acciones reales mencionadas en la guía (sin inventar stats ni cortes inexistentes).
+4. Íconos estrictos por variante:
+   - Buscá la URL .webp/.png exacta ÚNICAMENTE en el bloque --- ICONOS_DETECTADOS --- de ESA MISMA variante (descartando BlankGem).
+   - Si una gema o support figura como NO_DETECTADO, o no aparece en el ICONOS_DETECTADOS de esa variante, dejá "icon": "" (NUNCA inventes URLs ni tomes prestada la URL de otra variante).
+5. Skills ("gems") y Supports ("supports") para 1 sola pantalla (1080p):
+   - En cada variante, listá TODAS las "gems" configuradas en SKILL_GEMS_CONFIGURADAS (activas, de Spirit y maldiciones, sin omitir ninguna de la grilla ni de la rotación). Usá un "tag" corto (1-2 palabras, ej: "Principal", "Spirit 30", "Set 1", "Sigilo") para mantener el HUD compacto.
+   - Ordená "gems" por orden de obtención (usando el orden de [Mini Guide: ...] cuando exista, o el orden de SKILL_GEMS_CONFIGURADAS).
+   - Campo "unlockLevel": es el NIVEL DE PERSONAJE en que se desbloquea la gema. Completalo ÚNICAMENTE si la guía indica nivel de personaje explícito (ej. [Desbloqueo PJ (texto): level 52] o inicio en nivel 1). NO confundas "(Gem Level 18)" ni el tier de Uncut Gem ("Level 7 Skill Gem") con nivel de personaje; si solo figura Gem Level o no hay nivel de personaje explícito, poné "unlockLevel": null.
+   - Campo "upgradeRank": prioridad numérica (1, 2, 3...) para subir de nivel o linkear esa skill según PRIORIDAD_SUBIDA_SKILLS o notas explícitas del autor (NO según GEM_PRIORITY, que es para supports). Si la guía no define orden de subida de skills en esa variante, poné "upgradeRank": null.
+   - En "supports", incluí TODOS los supports configurados en SKILL_GEMS_CONFIGURADAS: 1 objeto por cada par (Support, Skill objetivo en "target"), sin omitir ninguno.
+   - Campo "order" en "supports": si --- GEM_PRIORITY --- trae esa asignación con skill objetivo ("N. Support -> Skill"), usá EXACTAMENTE ese puesto ("1°", "15°", "23°"...) para ese par (Support, target). Si una support repetida aparece en GEM_PRIORITY sin "-> Skill" (ambiguo) o la variante no tiene GEM_PRIORITY, dejá "order": "".
+6. Redacción clara y natural: escribí en español rioplatense fácil de entender, explicando el "cómo" y el "por qué" en 2 líneas completas por nota (ni telegrama ni muros de texto). Dejá en inglés los nombres propios del juego (gemas, ítems, nodos, stats como Spirit, Cast Speed, Life Regen), pero evitá jerga críptica o siglas ("IPD", "TBC", "procs", "adds"); usá palabras claras ("daño físico %", "por definir", "activar", "bichos extra").
+7. Etiquetas HTML permitidas: podés usar <strong> y <em> en "text", "clearRotation", "bossRotation", "gemPriority", "val" y "criticalWarning", y <span class='text-...'> en "clearRotation" y "bossRotation" para colorear skills. No uses otras etiquetas HTML.
 8. Devolvé ÚNICAMENTE un bloque JSON válido (sin texto antes ni después) con EXACTAMENTE esta estructura:
 
 {
@@ -2823,22 +2833,22 @@ REGLAS ESTRICTAS (NO ROMPER):
     {
       "id": "act1",
       "tabLabel": "Acto 1",
-      "title": "Acto 1 (Lvl 1–13)",
+      "title": "Acto 1 (Lvl 1–15)",
       "minLevel": 1,
-      "maxLevel": 13,
-      "attrReq": "Int 25+",
+      "maxLevel": 15,
+      "attrReq": "Str 10 • Dex 25 • Int 10 (Spirit 30)",
       "weapon": "Arma objetivo de esta etapa",
-      "gemPriority": "⬆️ <strong>Subir Skills:</strong> Skill A > Skill B.",
+      "gemPriority": "⬆️ <strong>Subir / Links:</strong> Skill A > Skill B (o vacío si la guía no indica).",
       "clearRotation": "<span class='text-sky-300'>Skill 1</span> → <span class='text-emerald-300'>Skill 2</span>",
       "bossRotation": "<span class='text-purple-300'>Curse</span> → <span class='text-rose-300'>Skill Boss</span>",
       "gems": [
-        { "id": "a1-g1", "name": "Nombre Skill", "tag": "Set I", "color": "sky", "unlockLevel": 1, "upgradeRank": 2, "icon": "" }
+        { "id": "a1-g1", "name": "Nombre Skill", "tag": "Set I", "color": "sky", "unlockLevel": null, "upgradeRank": null, "icon": "" }
       ],
       "supports": [
         { "id": "a1-s1", "order": "1°", "name": "Nombre Support", "target": "Skill", "color": "purple", "icon": "" }
       ],
       "notes": [
-        { "title": "Título corto", "text": "Explicación concisa en 1-2 líneas." }
+        { "title": "Título corto", "text": "Explicación clara en 2 líneas completas con el cómo y el por qué." }
       ],
       "gear": [
         { "label": "Arma / Pieza:", "val": "<strong>Stat #1</strong> > Stat #2" }
