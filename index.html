@@ -1437,6 +1437,20 @@
     return el.getClientRects().length > 0;
   };
 
+  // Para imagenes/iconos NO descartamos opacity:0 (fade-in de lazy-load en la pestaña activa)
+  const isVisibleForMedia = el => {
+    if (!el || el.nodeType !== 1) return false;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') return false;
+    if (el.getClientRects().length === 0) return false;
+    let cur = el.parentElement;
+    for (let d = 0; d < 12 && cur && cur !== document.body; d++, cur = cur.parentElement) {
+      const pst = getComputedStyle(cur);
+      if (pst.display === 'none' || pst.visibility === 'hidden') return false;
+    }
+    return true;
+  };
+
   const getMainRoot = () => document.querySelector('main') || document.body;
 
   const isNonVariantTablist = names => {
@@ -1543,6 +1557,17 @@
     return url;
   };
 
+  const canonicalArtPath = url => {
+    if (!url) return '';
+    const clean = String(url).split('?')[0].split('#')[0].toLowerCase();
+    const artIdx = clean.indexOf('/art/');
+    if (artIdx >= 0) return clean.slice(artIdx);
+    const parts = clean.split('/');
+    return parts[parts.length - 1] || clean;
+  };
+
+  const isSupportArtUrl = url => /\\/newsupport\\/|\\/skillicons\\/support\\/|supportgem\\./i.test(String(url || ''));
+
   const extractUrlFromEl = el => {
     if (!el || el.nodeType !== 1) return '';
     if (el.tagName === 'IMG') {
@@ -1554,6 +1579,12 @@
         el.dataset && el.dataset.lazySrc,
         (el.getAttribute('srcset') || '').split(',')[0].trim().split(/\\s+/)[0]
       ];
+      if (el.parentElement && el.parentElement.tagName === 'PICTURE') {
+        for (const srcEl of el.parentElement.querySelectorAll('source')) {
+          const ss = (srcEl.getAttribute('srcset') || '').split(',')[0].trim().split(/\\s+/)[0];
+          if (ss) candidates.push(ss);
+        }
+      }
       for (const c of candidates) {
         const valid = isValidIconUrl(c);
         if (valid) return valid;
@@ -1563,6 +1594,52 @@
     const bg = getComputedStyle(el).backgroundImage || '';
     const m = bg.match(/url\\((?:"|')?([^"')]+)(?:"|')?\\)/i);
     return m ? isValidIconUrl(m[1]) : '';
+  };
+
+  const preloadVariantImages = async (root, startAnchor, endAnchor, skillGemsRoot) => {
+    const targets = [];
+    if (skillGemsRoot) {
+      targets.push(skillGemsRoot);
+      const rows = [...skillGemsRoot.querySelectorAll('img')].filter(isVisibleForMedia);
+      for (let i = 0; i < rows.length; i += 8) targets.push(rows[i]);
+    }
+    const variantImgs = [...root.querySelectorAll('img')].filter(
+      img => isVisibleForMedia(img) && isNodeInRange(img, root, startAnchor, endAnchor)
+    );
+    for (const img of variantImgs) {
+      if (img.loading === 'lazy') {
+        try { img.loading = 'eager'; } catch (_) {}
+      }
+      if (!img.getAttribute('src') && img.dataset && (img.dataset.src || img.dataset.lazySrc)) {
+        try { img.src = img.dataset.src || img.dataset.lazySrc; } catch (_) {}
+      }
+    }
+    for (let i = 0; i < variantImgs.length; i += 14) targets.push(variantImgs[i]);
+
+    const uniqueTargets = [...new Set(targets)].slice(0, 8);
+    for (const t of uniqueTargets) {
+      try { t.scrollIntoView({ block: 'center' }); } catch (_) {}
+      await sleep(90);
+    }
+
+    const pending = [...root.querySelectorAll('img')].filter(
+      img => isVisibleForMedia(img) && isNodeInRange(img, root, startAnchor, endAnchor) && img.src && (!img.complete || img.naturalWidth === 0)
+    );
+    if (pending.length > 0) {
+      await Promise.race([
+        Promise.all(pending.map(img => new Promise(resolve => {
+          if (img.complete && img.naturalWidth > 0) return resolve();
+          const done = () => {
+            img.removeEventListener('load', done);
+            img.removeEventListener('error', done);
+            resolve();
+          };
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+        }))),
+        sleep(1100)
+      ]);
+    }
   };
 
   const isGenericLabel = label => {
@@ -1770,6 +1847,116 @@
     };
   };
 
+  const extractMiniGuideAndUnlockNotes = (variantBodyRaw, configuredSkills) => {
+    const miniGuideBySkill = new Map();
+    const charUnlockBySkill = new Map();
+    if (!variantBodyRaw || configuredSkills.length === 0) {
+      return { miniGuideBySkill, charUnlockBySkill };
+    }
+
+    const configuredNormMap = new Map();
+    for (const sk of configuredSkills) {
+      if (sk.name) configuredNormMap.set(normKey(sk.name), sk.name);
+    }
+
+    const rawLines = variantBodyRaw.split('\\n').map(l => normSpace(l));
+    // 1. Detectar adquisicion de skills en "Gem Progression Mini Guide" de ESTA variante
+    const mgIdx = rawLines.findIndex(l => /Gem Progression/i.test(l));
+    if (mgIdx >= 0) {
+      const mgLines = [];
+      for (let i = mgIdx + 1; i < rawLines.length; i++) {
+        const ln = rawLines[i];
+        if (!ln) continue;
+        if (/^(Equipment|Passive Tree|Quest Rewards|Changelog|Weapon Breakpoint|Notable League Mechanics|Crafting)$/i.test(ln)) break;
+        if (!/[a-z0-9]/i.test(ln) && mgLines.length > 0) break;
+        mgLines.push(ln);
+      }
+
+      for (let i = 0; i < mgLines.length; i++) {
+        let cur = mgLines[i];
+        let consumed = i;
+        if (/\\|$/.test(cur) && i + 1 < mgLines.length) {
+          cur = cur + ' ' + mgLines[i + 1];
+          consumed = i + 1;
+        }
+        const m = cur.match(/^(Level\\s+\\d+\\s+(?:Skill|Spirit)\\s+Gem)\\s*\\|\\s*(.+)$/i);
+        if (!m) continue;
+        const gemTierLabel = normSpace(m[1]);
+        const gemNameRaw = normSpace(m[2]);
+        const canonicalName = configuredNormMap.get(normKey(gemNameRaw));
+        if (!canonicalName || miniGuideBySkill.has(canonicalName)) continue;
+
+        let source = '';
+        if (consumed + 1 < mgLines.length && /^Source:\\s*/i.test(mgLines[consumed + 1])) {
+          source = normSpace(mgLines[consumed + 1].replace(/^Source:\\s*/i, ''));
+        }
+        miniGuideBySkill.set(canonicalName, source ? \`\${gemTierLabel} | Source: \${source}\` : gemTierLabel);
+      }
+    }
+
+    // 2. Detectar menciones explicitas de nivel de personaje (ej: "Eclipse unlock at level 52") en texto de ESTA variante
+    const collapsed = variantBodyRaw.replace(/\\s*\\n\\s*/g, ' ');
+    for (const sk of configuredSkills) {
+      if (!sk.name || charUnlockBySkill.has(sk.name)) continue;
+      const escaped = sk.name.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+      const re = new RegExp('\\\\b' + escaped + '\\\\b[^.\\\\n]{0,45}\\\\bunlock(?:s|ed)?\\\\s+at\\\\s+(?:level|lvl\\\\.?|lv\\\\.?)\\\\s*(\\\\d{1,3})', 'i');
+      const m = collapsed.match(re);
+      if (m) charUnlockBySkill.set(sk.name, 'level ' + m[1]);
+    }
+
+    return { miniGuideBySkill, charUnlockBySkill };
+  };
+
+  const extractSkillUpgradePriority = variantBodyRaw => {
+    if (!variantBodyRaw) return [];
+    const lines = variantBodyRaw.split('\\n').map(l => normSpace(l));
+    const headingRe = /^((?:\\d+\\s*-?\\s*link|skill(?:s)?|gem(?:s)?|skill\\s+upgrade|gem\\s+upgrade|skill\\s+level(?:ing|ling)?|gem\\s+level(?:ing|ling)?|level(?:ing|ling)?|upgrade|quality|jeweller'?s?\\s*orb|socket)\\s+(?:upgrade\\s+|level(?:ing|ling)?\\s+)?(?:priority|order))\\s*:?(?:\\s+(.*))?$/i;
+    const excludeRe = /^(?:equipment|gear|stat|mod|flask|passive|gem)\\s+priorit/i;
+    const stopRe = /^(Equipment|Equipment Priority|Gear Priority|Gear Priorities|Crafting|Passive Tree|Quest Rewards|Changelog|Rotation|Single target|Map clear|AoE|Skill Gems|Weapon Set|Weapon Breakpoint|Ascendancy Order|Notable League Mechanics)$/i;
+
+    const results = [];
+    const seen = new Set();
+
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      if (!ln || excludeRe.test(ln)) continue;
+      const m = ln.match(headingRe);
+      if (!m) continue;
+
+      const label = normSpace(m[1]);
+      const parts = [];
+      if (m[2] && normSpace(m[2])) parts.push(normSpace(m[2]));
+
+      let blankStreak = 0;
+      for (let j = i + 1; j < lines.length && j <= i + 18; j++) {
+        const nextLn = lines[j];
+        if (!nextLn) {
+          blankStreak++;
+          if (blankStreak >= 2 && parts.length > 0) break;
+          continue;
+        }
+        blankStreak = 0;
+        if (!/[a-z0-9>▶→]/i.test(nextLn)) break;
+        if (stopRe.test(nextLn) || headingRe.test(nextLn) || /^Source:/i.test(nextLn)) break;
+        parts.push(nextLn);
+      }
+
+      if (parts.length === 0) continue;
+      const joined = parts
+        .join(' ')
+        .replace(/\\s*([>▶→]|->)\\s*/g, ' $1 ')
+        .replace(/\\s{2,}/g, ' ')
+        .trim();
+      const entry = \`\${label}: \${joined}\`;
+      const k = normKey(entry);
+      if (!seen.has(k)) {
+        seen.add(k);
+        results.push(entry);
+      }
+    }
+    return results;
+  };
+
   const findSkillGemsRoot = (root, startAnchor, endAnchor) => {
     const heading = findExactHeading(root, /^Skill Gems$/i, startAnchor, endAnchor);
     if (!heading) return null;
@@ -1846,15 +2033,152 @@
     }
 
     let gemPriorityClean = '';
+    const gemPriorityItems = [];
     if (gemPriorityRaw) {
       const gpLines = gemPriorityRaw
         .split('\\n')
         .map(l => normSpace(l))
         .filter(l => l && /[a-z0-9]/i.test(l) && !/^(Gem Priority|Expand Priority|Collapse Priority|\\+\\d+)$/i.test(l));
       gemPriorityClean = gpLines.join('\\n').trim();
+
+      let expRank = 1;
+      for (let i = 0; i < gpLines.length; i++) {
+        const ln = gpLines[i];
+        if (ln === String(expRank) && i + 1 < gpLines.length) {
+          gemPriorityItems.push({ rank: expRank, name: gpLines[i + 1], targetSkill: '' });
+          expRank++;
+          i++;
+          continue;
+        }
+        const mInline = ln.match(/^(\\d+)\\.?\\s+(.+)$/);
+        if (mInline && parseInt(mInline[1], 10) === expRank) {
+          gemPriorityItems.push({ rank: expRank, name: normSpace(mInline[2]), targetSkill: '' });
+          expRank++;
+        }
+      }
     }
 
-    return { capacity, spiritBudget, skills, gemPriorityClean, gemPriorityRaw };
+    return { capacity, spiritBudget, skills, gemPriorityClean, gemPriorityItems, gemPriorityRaw };
+  };
+
+  const resolveGemPriorityTargets = (gemPriorityRoot, parsed, strictGemIcons) => {
+    const items = parsed.gemPriorityItems || [];
+    if (items.length === 0) return items;
+
+    const ownersBySupport = new Map();
+    const skillByNorm = new Map();
+    const skillBySlug = new Map();
+    for (const sk of parsed.skills) {
+      if (!sk.name) continue;
+      skillByNorm.set(normKey(sk.name), sk.name);
+      skillBySlug.set(slugify(sk.name), sk.name);
+      for (const sup of sk.supports) {
+        const k = normKey(sup);
+        if (!ownersBySupport.has(k)) ownersBySupport.set(k, []);
+        const list = ownersBySupport.get(k);
+        if (!list.includes(sk.name)) list.push(sk.name);
+      }
+    }
+
+    // Mapa inverso asset-path -> skill activa (solo si el asset identifica univocamente 1 skill)
+    const artOwners = new Map();
+    for (const sk of parsed.skills) {
+      const url = strictGemIcons.get(sk.name);
+      if (!url || isSupportArtUrl(url)) continue;
+      const art = canonicalArtPath(url);
+      if (!art) continue;
+      if (!artOwners.has(art)) artOwners.set(art, new Set());
+      artOwners.get(art).add(sk.name);
+    }
+    const uniqueSkillByArt = new Map();
+    for (const [art, set] of artOwners.entries()) {
+      if (set.size === 1) uniqueSkillByArt.set(art, [...set][0]);
+    }
+
+    const gpLeaves = gemPriorityRoot
+      ? [...gemPriorityRoot.querySelectorAll('*')].filter(el => isVisible(el) && el.children.length === 0)
+      : [];
+    const usedCards = new Set();
+
+    const findCardForItem = (item, prevItem, nextItem) => {
+      if (!gemPriorityRoot) return null;
+      const rankLeaves = gpLeaves.filter(el => normSpace(el.textContent) === String(item.rank));
+      for (const leaf of rankLeaves) {
+        let cur = leaf.parentElement;
+        let best = null;
+        for (let d = 0; d < 6 && cur && cur !== gemPriorityRoot; d++, cur = cur.parentElement) {
+          if (usedCards.has(cur)) break;
+          const txt = cur.innerText || '';
+          if (/Gem Priority|Collapse Priority|Expand Priority/.test(txt)) break;
+          const hasNext = nextItem && txt.includes(nextItem.name) && new RegExp('(^|\\\\n)' + nextItem.rank + '(\\\\n|\\\\s)').test(txt);
+          const hasPrev = prevItem && txt.includes(prevItem.name) && new RegExp('(^|\\\\n)' + prevItem.rank + '(\\\\n|\\\\s)').test(txt);
+          if (hasNext || hasPrev) break;
+          if (txt.includes(item.name)) best = cur;
+        }
+        if (best) {
+          usedCards.add(best);
+          return best;
+        }
+      }
+      return null;
+    };
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const possibleOwners = ownersBySupport.get(normKey(item.name)) || [];
+      let detected = '';
+
+      const cardEl = findCardForItem(item, items[i - 1], items[i + 1]);
+      if (cardEl) {
+        // Senal 1: Atributos/texto del DOM dentro de la tarjeta (alt, title, aria-label, data-*, texto)
+        const nodes = [cardEl, ...cardEl.querySelectorAll('*')];
+        for (const el of nodes) {
+          const attrs = [
+            el.getAttribute('alt'),
+            el.getAttribute('title'),
+            el.getAttribute('aria-label'),
+            el.getAttribute('data-skill'),
+            el.getAttribute('data-tooltip'),
+            el.getAttribute('href')
+          ];
+          if (el.children.length === 0) attrs.push(el.textContent);
+          for (const raw of attrs) {
+            const cleaned = normSpace(raw);
+            if (!cleaned || normKey(cleaned) === normKey(item.name) || cleaned === String(item.rank)) continue;
+            const byExact = skillByNorm.get(normKey(cleaned)) || skillBySlug.get(slugify(cleaned));
+            if (byExact && byExact !== item.name && (possibleOwners.length === 0 || possibleOwners.includes(byExact))) {
+              detected = byExact;
+              break;
+            }
+          }
+          if (detected) break;
+        }
+
+        // Senal 2: Mini-icono de la skill activa dentro de la tarjeta de Gem Priority
+        if (!detected) {
+          for (const el of cardEl.querySelectorAll('img, div, span')) {
+            if (!isVisibleForMedia(el)) continue;
+            if (el.tagName !== 'IMG' && el.querySelector('img')) continue;
+            const url = extractUrlFromEl(el);
+            if (!url || isSupportArtUrl(url)) continue;
+            const matchedSkill = uniqueSkillByArt.get(canonicalArtPath(url));
+            if (matchedSkill && matchedSkill !== item.name && (possibleOwners.length === 0 || possibleOwners.includes(matchedSkill))) {
+              detected = matchedSkill;
+              break;
+            }
+          }
+        }
+      }
+
+      // Senal 3: Si la support solo esta asignada a 1 unica skill en SKILL_GEMS_CONFIGURADAS de esta variante
+      if (!detected && possibleOwners.length === 1) {
+        detected = possibleOwners[0];
+      }
+
+      item.targetSkill = detected;
+    }
+
+    return items;
   };
 
   const extractSkillGemsAndRowIcons = async (root, startAnchor, endAnchor, variantBodyRaw, variantNameSet) => {
@@ -1862,14 +2186,16 @@
     if (skillGemsRoot) {
       skillGemsRoot.scrollIntoView({ block: 'center' });
       await sleep(250);
-      const expandSkillBtn = [...skillGemsRoot.querySelectorAll('button, [role="button"]')].find(
+      const expandBtns = [...skillGemsRoot.querySelectorAll('button, [role="button"]')].filter(
         b => isVisible(b) && /^Expand(\\s+(Skills|Priority))?$/i.test(normSpace(b.innerText || b.textContent))
       );
-      if (expandSkillBtn) {
-        expandSkillBtn.click();
-        await sleep(300);
+      if (expandBtns.length > 0) {
+        expandBtns.forEach(b => b.click());
+        await sleep(350);
       }
     }
+
+    await preloadVariantImages(root, startAnchor, endAnchor, skillGemsRoot);
 
     let sourceText = skillGemsRoot ? (skillGemsRoot.innerText || '') : '';
     let parsed = parseSkillGemsFromText(sourceText, variantNameSet);
@@ -1892,9 +2218,16 @@
 
     const strictGemIcons = new Map();
     const slugToDisplay = new Map();
+    const configuredAllNorm = new Set();
     for (const sk of parsed.skills) {
-      if (sk.name) slugToDisplay.set(slugify(sk.name), sk.name);
-      for (const sup of sk.supports) slugToDisplay.set(slugify(sup), sup);
+      if (sk.name) {
+        slugToDisplay.set(slugify(sk.name), sk.name);
+        configuredAllNorm.add(normKey(sk.name));
+      }
+      for (const sup of sk.supports) {
+        slugToDisplay.set(slugify(sup), sup);
+        configuredAllNorm.add(normKey(sup));
+      }
     }
 
     let gemPriorityRoot = null;
@@ -1917,17 +2250,16 @@
         isVisible(el) && !inGemPriority(el) && el.children.length === 0
       );
 
-      for (let idx = 0; idx < parsed.skills.length; idx++) {
-        const sk = parsed.skills[idx];
-        const nextSk = parsed.skills[idx + 1];
-        const prevSk = parsed.skills[idx - 1];
-        const numLeaves = leafNodes.filter(el => normSpace(el.textContent) === String(sk.index));
-
-        let rowEl = null;
-        for (const leaf of numLeaves) {
+      const findRowForSkill = (sk, prevSk, nextSk) => {
+        // Priorizar ancla por nombre exacto de la skill (mas robusto que el digito) y luego por indice
+        const anchors = [
+          ...leafNodes.filter(el => sk.name && normKey(el.textContent) === normKey(sk.name)),
+          ...leafNodes.filter(el => normSpace(el.textContent) === String(sk.index))
+        ];
+        for (const leaf of anchors) {
           let cur = leaf.parentElement;
           let candidate = null;
-          for (let d = 0; d < 6 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
+          for (let d = 0; d < 8 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
             if (inGemPriority(cur)) break;
             const txt = cur.innerText || '';
             if (/Collapse Skills|Expand Skills|Gem Priority/.test(txt)) break;
@@ -1936,15 +2268,20 @@
             if (hasNext || hasPrev) break;
             if (sk.name && txt.includes(sk.name)) candidate = cur;
           }
-          if (candidate) { rowEl = candidate; break; }
+          if (candidate) return candidate;
         }
+        return null;
+      };
 
+      for (let idx = 0; idx < parsed.skills.length; idx++) {
+        const sk = parsed.skills[idx];
+        const rowEl = findRowForSkill(sk, parsed.skills[idx - 1], parsed.skills[idx + 1]);
         if (!rowEl) continue;
 
         const rowVisuals = [];
         const seenNodes = new Set();
         for (const el of rowEl.querySelectorAll('img, div, span')) {
-          if (!isVisible(el) || seenNodes.has(el)) continue;
+          if (!isVisibleForMedia(el) || seenNodes.has(el)) continue;
           if (el.tagName !== 'IMG' && el.querySelector('img')) continue;
           const url = extractUrlFromEl(el);
           if (!url) continue;
@@ -1965,7 +2302,7 @@
             match = rowVisuals.find(v => {
               if (v.used) return false;
               let c = v.el.parentElement;
-              for (let d = 0; d < 3 && c && c !== rowEl; d++, c = c.parentElement) {
+              for (let d = 0; d < 4 && c && c !== rowEl; d++, c = c.parentElement) {
                 if (normKey(c.innerText || c.textContent) === supNorm) return true;
               }
               return false;
@@ -1980,13 +2317,12 @@
         if (sk.name && !strictGemIcons.has(sk.name)) {
           const skSlug = slugify(sk.name);
           const skNorm = normKey(sk.name);
-          const isSupportUrl = u => /\\/NewSupport\\/|\\/SkillIcons\\/Support\\//i.test(u);
           let match = rowVisuals.find(v => !v.used && v.alt && (normKey(v.alt) === skNorm || slugify(v.alt) === skSlug));
           if (!match) {
             match = rowVisuals.find(v => {
-              if (v.used || isSupportUrl(v.url)) return false;
+              if (v.used || isSupportArtUrl(v.url)) return false;
               let c = v.el.parentElement;
-              for (let d = 0; d < 3 && c && c !== rowEl; d++, c = c.parentElement) {
+              for (let d = 0; d < 4 && c && c !== rowEl; d++, c = c.parentElement) {
                 const t = normSpace(c.innerText || c.textContent);
                 if (t && t.includes(sk.name) && !sk.supports.some(sp => t.includes(sp))) return true;
               }
@@ -1994,7 +2330,7 @@
             });
           }
           if (!match) {
-            match = rowVisuals.find(v => !v.used && !isSupportUrl(v.url) && /\\/Art\\/|\\/Gems\\/|\\/SkillIcons\\/|\\/poe-2\\/images\\/game\\//i.test(v.url));
+            match = rowVisuals.find(v => !v.used && !isSupportArtUrl(v.url) && /\\/Art\\/|\\/Gems\\/|\\/SkillIcons\\/|\\/poe-2\\/images\\/game\\//i.test(v.url));
           }
           if (match) {
             match.used = true;
@@ -2003,17 +2339,62 @@
         }
       }
 
-      for (const img of skillGemsRoot.querySelectorAll('img')) {
-        if (!isVisible(img) || inGemPriority(img)) continue;
-        const url = extractUrlFromEl(img);
-        if (!url) continue;
-        const rawAlt = normSpace(img.getAttribute('alt') || img.alt || '');
-        const mapped = rawAlt ? slugToDisplay.get(slugify(rawAlt)) : '';
-        if (mapped && !strictGemIcons.has(mapped)) strictGemIcons.set(mapped, url);
+      // Pasada directa por nodo de texto dentro de skillGemsRoot (rescata supports/skills cuyo alt no coincida con slug)
+      const rescueByTextAnchor = (name, expectSupport) => {
+        if (!name || strictGemIcons.has(name)) return;
+        const targetNorm = normKey(name);
+        const textNodes = leafNodes.filter(el => normKey(el.textContent) === targetNorm);
+        for (const node of textNodes) {
+          let cur = node.parentElement;
+          for (let d = 0; d < 4 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
+            if (inGemPriority(cur)) break;
+            const imgs = [...cur.querySelectorAll('img')].filter(isVisibleForMedia);
+            const validUrls = imgs.map(im => extractUrlFromEl(im)).filter(u => u && (expectSupport ? isSupportArtUrl(u) : !isSupportArtUrl(u)));
+            if (validUrls.length === 1) {
+              strictGemIcons.set(name, validUrls[0]);
+              return;
+            }
+            if (imgs.length > 2) break;
+          }
+        }
+      };
+
+      for (const sk of parsed.skills) {
+        rescueByTextAnchor(sk.name, false);
+        for (const sup of sk.supports) rescueByTextAnchor(sup, true);
       }
+
+      // Pasada por alt dentro de skillGemsRoot (primero fuera de Gem Priority, luego dentro de Gem Priority de ESTA misma variante)
+      const scanImgsByAlt = includeGemPriority => {
+        for (const img of skillGemsRoot.querySelectorAll('img')) {
+          if (!isVisibleForMedia(img)) continue;
+          if (!includeGemPriority && inGemPriority(img)) continue;
+          if (includeGemPriority && !inGemPriority(img)) continue;
+          const url = extractUrlFromEl(img);
+          if (!url) continue;
+          const rawAlt = normSpace(img.getAttribute('alt') || img.alt || '');
+          const mapped = rawAlt ? slugToDisplay.get(slugify(rawAlt)) : '';
+          if (mapped && !strictGemIcons.has(mapped)) strictGemIcons.set(mapped, url);
+        }
+      };
+      scanImgsByAlt(false);
+      scanImgsByAlt(true);
     }
 
-    return { ...parsed, skillGemsRoot, strictGemIcons, slugToDisplay };
+    const resolvedPriorityItems = resolveGemPriorityTargets(gemPriorityRoot, parsed, strictGemIcons);
+    const { miniGuideBySkill, charUnlockBySkill } = extractMiniGuideAndUnlockNotes(variantBodyRaw, parsed.skills);
+    const upgradePriorities = extractSkillUpgradePriority(variantBodyRaw);
+
+    return {
+      ...parsed,
+      gemPriorityItems: resolvedPriorityItems,
+      miniGuideBySkill,
+      charUnlockBySkill,
+      upgradePriorities,
+      skillGemsRoot,
+      strictGemIcons,
+      slugToDisplay
+    };
   };
 
   const removeSkillGemsBlockFromBody = (variantBodyRaw, skillData, variantNameSet) => {
@@ -2086,11 +2467,41 @@
     return [before, marker, after].filter(Boolean).join('\\n\\n');
   };
 
+  const dedupeAgainstGeneralBlocks = (bodyText, generalTexts) => {
+    if (!bodyText) return '';
+    const generalParas = new Set();
+    const generalLines = new Set();
+    for (const gt of generalTexts) {
+      if (!gt) continue;
+      for (const p of gt.split(/\\n{2,}/)) {
+        const norm = normSpace(p);
+        if (norm.length >= 120) generalParas.add(norm);
+      }
+      for (const ln of gt.split('\\n')) {
+        const norm = normSpace(ln);
+        if (norm.length >= 120) generalLines.add(norm);
+      }
+    }
+    if (generalParas.size === 0 && generalLines.size === 0) return bodyText;
+    const keptParas = [];
+    for (const p of bodyText.split(/\\n{2,}/)) {
+      const normP = normSpace(p);
+      if (normP.length >= 120 && (generalParas.has(normP) || generalLines.has(normP))) continue;
+      const keptLines = p.split('\\n').filter(ln => {
+        const normL = normSpace(ln);
+        return !(normL.length >= 120 && generalLines.has(normL));
+      });
+      const joined = keptLines.join('\\n').trim();
+      if (joined) keptParas.push(joined);
+    }
+    return keptParas.join('\\n\\n').trim();
+  };
+
   const collectScopedIcons = (root, predicate, slugToDisplay) => {
     const byNorm = new Map();
     const ordered = [];
     for (const img of root.querySelectorAll('img')) {
-      if (!isVisible(img) || !predicate(img)) continue;
+      if (!isVisibleForMedia(img) || !predicate(img)) continue;
       const url = extractUrlFromEl(img);
       if (!url) continue;
       const label = resolveExactLabel(img, slugToDisplay);
@@ -2132,6 +2543,14 @@
     return { configuredOrdered, otherOrdered };
   };
 
+  const formatSkillMeta = metaList => {
+    return (metaList || []).map(m => {
+      const lvlM = m.match(/^(?:Level|Lvl\\.?|Lv\\.?)\\s+(\\d+)$/i);
+      if (lvlM) return 'Gem Level ' + lvlM[1];
+      return m;
+    });
+  };
+
   const formatSkillGemsBlock = skillData => {
     const lines = [];
     lines.push('--- SKILL_GEMS_CONFIGURADAS (BLOQUE ESTRUCTURADO) ---');
@@ -2143,8 +2562,15 @@
     if (skillData.capacity) lines.push('SUPPORT_GEM_CAPACITY: ' + skillData.capacity);
     if (skillData.spiritBudget) lines.push('SPIRIT_BUDGET: ' + skillData.spiritBudget);
     for (const sk of skillData.skills) {
-      const metaStr = sk.meta.length > 0 ? ' (' + sk.meta.join(' • ') + ')' : '';
-      lines.push(\`\${sk.index}. \${sk.name}\${metaStr}\`);
+      const formattedMeta = formatSkillMeta(sk.meta);
+      const metaStr = formattedMeta.length > 0 ? ' (' + formattedMeta.join(' • ') + ')' : '';
+      const notes = [];
+      const mgInfo = skillData.miniGuideBySkill && skillData.miniGuideBySkill.get(sk.name);
+      if (mgInfo) notes.push('Mini Guide: ' + mgInfo);
+      const unlockInfo = skillData.charUnlockBySkill && skillData.charUnlockBySkill.get(sk.name);
+      if (unlockInfo) notes.push('Desbloqueo PJ (texto): ' + unlockInfo);
+      const noteStr = notes.length > 0 ? ' [' + notes.join(' | ') + ']' : '';
+      lines.push(\`\${sk.index}. \${sk.name}\${metaStr}\${noteStr}\`);
       if (sk.supports.length === 0) {
         lines.push('   - (sin supports)');
       } else {
@@ -2154,11 +2580,25 @@
       }
     }
     lines.push('--- FIN_SKILL_GEMS_CONFIGURADAS ---');
-    if (skillData.gemPriorityClean) {
+
+    if (skillData.gemPriorityItems && skillData.gemPriorityItems.length > 0) {
+      lines.push('--- GEM_PRIORITY ---');
+      for (const gp of skillData.gemPriorityItems) {
+        lines.push(gp.targetSkill ? \`\${gp.rank}. \${gp.name} -> \${gp.targetSkill}\` : \`\${gp.rank}. \${gp.name}\`);
+      }
+      lines.push('--- FIN_GEM_PRIORITY ---');
+    } else if (skillData.gemPriorityClean) {
       lines.push('--- GEM_PRIORITY ---');
       lines.push(skillData.gemPriorityClean);
       lines.push('--- FIN_GEM_PRIORITY ---');
     }
+
+    if (skillData.upgradePriorities && skillData.upgradePriorities.length > 0) {
+      lines.push('--- PRIORIDAD_SUBIDA_SKILLS ---');
+      for (const up of skillData.upgradePriorities) lines.push(up);
+      lines.push('--- FIN_PRIORIDAD_SUBIDA_SKILLS ---');
+    }
+
     return lines;
   };
 
@@ -2259,6 +2699,11 @@
 
   const sharedQuest = allEqualNonEmpty(capturedVariants.map(v => v.questRewardsText));
   const sharedChangelog = allEqualNonEmpty(capturedVariants.map(v => v.changelogText));
+  const generalBlocksForDedupe = [
+    generalHeaderCaptured,
+    sharedQuest.shared ? sharedQuest.value : '',
+    sharedChangelog.shared ? sharedChangelog.value : ''
+  ];
 
   const out = [];
   out.push('URL: ' + initialUrl);
@@ -2285,6 +2730,7 @@
   }
 
   for (const v of capturedVariants) {
+    const dedupedBody = dedupeAgainstGeneralBlocks(v.bodyText, generalBlocksForDedupe);
     out.push('');
     out.push(\`================ VARIANTE \${v.index}: \${v.name} ================\`);
     out.push('TAB_VARIANTE: ' + v.name);
@@ -2294,7 +2740,7 @@
     out.push(\`>>> INICIO_CONTENIDO_PROPIO_VARIANTE (\${v.name}) <<<\`);
     out.push(...formatSkillGemsBlock(v.skillData));
     out.push('--- RESTO_CONTENIDO_VARIANTE ---');
-    if (v.bodyText) out.push(v.bodyText);
+    if (dedupedBody) out.push(dedupedBody);
     if (!sharedQuest.shared && v.questRewardsText) out.push('\\n' + v.questRewardsText);
     if (!sharedChangelog.shared && v.changelogText) out.push('\\n' + v.changelogText);
     out.push('--- ICONOS_DETECTADOS ---');
