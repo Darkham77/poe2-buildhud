@@ -1250,7 +1250,8 @@
         function copyRegex(mode) {
             const b = getCurrentBuild();
             if (!b) return;
-            const val = mode === 'broad' ? b.regexBroad : b.regexStrict;
+            const raw = mode === 'broad' ? b.regexBroad : b.regexStrict;
+            const val = normalizePoeRegex(raw);
             if (val) copyText(val, mode === 'broad' ? 'Regex Amplio copiado' : 'Regex copiado');
         }
 
@@ -1645,7 +1646,7 @@
   const isGenericLabel = label => {
     const s = normSpace(label);
     if (!s || s.length < 2 || s.length > 70 || s.includes('\\n')) return true;
-    return /^(item|icon|image|img|gem|skill|support|slot|weapon|armour|armor|flask|charm|jewel|rune|node|passive|avatar|logo|banner|button|close|expand|collapse|arrow|chevron|new|focus mode|track build|set\\s*[12i]+|level\\s*\\d+|spirit\\s*\\d+|\\d+|\\+\\d+)$/i.test(s);
+    return /^(item|icon|image|img|gem|skill|support|slot|weapon|armour|armor|flask|charm|jewel|rune|node|passive|avatar|logo|banner|button|close|expand|collapse|arrow|chevron|new|focus mode|track build|set\\s*[12i]+|level\\s*\\d+|spirit\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?%?|\\d+|\\+\\d+)$/i.test(s);
   };
 
   const isSlugLike = label => {
@@ -2000,7 +2001,7 @@
     }
 
     const lines = listText.split('\\n').map(l => normSpace(l)).filter(Boolean);
-    const metaRegex = /^(Level\\s+\\d+|Lvl\\.?\\s*\\d+|Lv\\.?\\s*\\d+|Spirit\\s+\\d+|Weapon\\s+Set\\s*[12I]+|Set\\s*[12I]+|Quality\\s+\\d+%?|Req\\.?\\s+.*|Tier\\s+[IVX\\d]+)$/i;
+    const metaRegex = /^(Level\\s+\\d+|Lvl\\.?\\s*\\d+|Lv\\.?\\s*\\d+|Spirit\\s+\\d+(?:\\s*[-–—]\\s*\\d+)?%?|Weapon\\s+Set\\s*[12I]+|Set\\s*[12I]+|Quality\\s+\\d+%?|Req\\.?\\s+.*|Tier\\s+[IVX\\d]+)$/i;
     const uiSkip = /^(Skill Gems|Focus Mode|New|Track Build|Collapse Skills|Expand Skills|Expand Priority|Collapse Priority|Support Gem Capacity|Spirit Budget|•|·|\\||-)$/i;
 
     const skills = [];
@@ -2425,7 +2426,7 @@
           const gpSet = new Set(skillData.gemPriorityClean.split('\\n').map(x => normSpace(x)).filter(Boolean));
           if (gpSet.has(ln)) { endIdx = i; continue; }
         }
-        if (/^(Level\\s+\\d+|Lvl\\.?\\s*\\d+|Spirit\\s+\\d+|Weapon\\s+Set\\s*[12I]+|Set\\s*[12I]+|•|·)$/i.test(ln)) {
+        if (/^(Level\\s+\\d+|Lvl\\.?\\s*\\d+|Spirit\\s+\\d+(?:\\s*[-–—]\\s*\\d+)?%?|Weapon\\s+Set\\s*[12I]+|Set\\s*[12I]+|•|·)$/i.test(ln)) {
           endIdx = i;
           continue;
         }
@@ -2780,7 +2781,8 @@
 Te voy a pasar el archivo completo extraído de una guía de Mobalytics (mobalytics-build-completa.txt, con INFO_GENERAL_GUIA y cada VARIANTE separada en SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, RESTO_CONTENIDO_VARIANTE e ICONOS_DETECTADOS).
 
 REGLAS ESTRICTAS (NO ROMPER):
-1. Leé TODAS las variantes / tabs incluidas en el archivo (en orden progresivo desde Level 1 hasta Endgame), revisando SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Regex de vendedor y Ascendencia. Si la guía no incluye regex de vendedor, dejá "regexStrict": "" y "regexBroad": "".
+1. Leé TODAS las variantes / tabs incluidas en el archivo (en orden progresivo desde Level 1 hasta Endgame), revisando SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Regex de vendedor y Ascendencia.
+   - Regex de vendedor (PoE 2): NUNCA quites las comillas dobles externas ("...") si el regex contiene espacios (sin comillas PoE 2 parte en espacios y rompe la búsqueda). Si la guía trae exclusiones + inclusiones (incluso pegadas como "" sin espacio), separalas con un espacio ("!exclusiones" "inclusiones") y poné el regex completo en "regexStrict" (máx. 250 caracteres); opcionalmente poné solo las inclusiones con sus comillas ("inclusiones") en "regexBroad". NUNCA pongas un bloque de solo exclusiones ("!...") suelto en "regexBroad" ni en "regexStrict". Si la guía no trae regex, dejá "regexStrict": "" y "regexBroad": "".
 2. NO inventes datos y NO arrastres skills, supports ni rotaciones de una variante anterior si ya no figuran en SKILL_GEMS_CONFIGURADAS de ESA variante. No mezcles en "gems" ni en "supports" gemas mencionadas solo en texto libre (Mini Guide, Changelog o comentarios) si no están configuradas en SKILL_GEMS_CONFIGURADAS de esa variante.
 3. Variantes y rangos de nivel:
    - Si la guía tiene pestañas que son solo "Snapshots" de árbol/cierre de acto sin gemas ni equipo distintos (ej. "End of Act 1"), NO crees variantes vacías: consolidalas en su etapa correspondiente.
@@ -2810,8 +2812,8 @@ REGLAS ESTRICTAS (NO ROMPER):
   "sourceUrl": "URL original de la guía",
   "sourceDate": "Fecha o versión (ej: 12/12)",
   "theme": "sky | amber | emerald | violet | rose",
-  "regexStrict": "Regex principal de vendedor (o vacío si no tiene)",
-  "regexBroad": "Regex amplio opcional (o vacío)",
+  "regexStrict": "\\"!(excl)\\" \\"stat1|stat2\\" (con comillas dobles escapadas en JSON, o vacío si no tiene)",
+  "regexBroad": "\\"stat1|stat2\\" (solo inclusiones con comillas dobles, nunca solo !exclusiones, o vacío)",
   "criticalWarning": "<strong>⚠️ CRÍTICO:</strong> Advertencia fija más importante de la build.",
   "ascendancy": [
     { "order": "1°", "name": "Nombre Nodo 1", "note": "Trial/Resumen" },
@@ -2871,6 +2873,19 @@ REGLAS ESTRICTAS (NO ROMPER):
             copyText(EXTRACTOR_SCRIPT, 'Script Extractor copiado — pegalo en la Consola (F12) de Mobalytics');
         }
 
+        function normalizePoeRegex(rx) {
+            if (typeof rx !== 'string') return '';
+            let s = rx.trim();
+            if (!s) return '';
+            // Separa bloques pegados tipo "" ("!excl""incl" -> "!excl" "incl")
+            s = s.replace(/"(?=")/g, '" ');
+            // Si tiene espacios y no tiene ninguna comilla doble, envolverlo en "..." para que PoE 2 no lo parta en ANDs rotos
+            if (/\s/.test(s) && !s.includes('"')) {
+                s = `"${s}"`;
+            }
+            return s;
+        }
+
         function normalizeBuildJSON(data) {
             if (!data || typeof data !== 'object' || Array.isArray(data)) return data;
             if (!data.id && data.name) {
@@ -2879,6 +2894,8 @@ REGLAS ESTRICTAS (NO ROMPER):
             if (!['sky', 'amber', 'emerald', 'violet', 'rose'].includes(data.theme)) data.theme = 'sky';
             if (!data.classBadge) data.classBadge = 'PoE 2 • 1.0';
             if (!data.author) data.author = 'Guía';
+            data.regexStrict = normalizePoeRegex(data.regexStrict);
+            data.regexBroad = normalizePoeRegex(data.regexBroad);
             if (!Array.isArray(data.ascendancy) || data.ascendancy.length === 0) {
                 data.ascendancy = [{ order: '1°', name: 'Ver guía', note: 'Sin especificar' }];
             }
