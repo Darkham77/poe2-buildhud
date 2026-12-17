@@ -239,13 +239,17 @@
 
             <!-- Derecha: Regex + Exportar + Reset -->
             <div class="flex items-center justify-center xl:justify-end gap-1.5 w-full xl:w-auto">
-                <div id="regex-buttons" class="hidden items-center gap-1.5">
-                    <button type="button" id="btn-regex-strict" onclick="copyRegex('strict')" class="bg-poe-gold/20 hover:bg-poe-gold/30 text-poe-gold border border-poe-gold/40 px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1 cursor-pointer shrink-0">
+                <div id="regex-buttons" class="hidden items-center gap-1 bg-poe-cardInner border border-poe-border rounded-xl p-0.5 shrink-0">
+                    <div id="regex-lang-toggle" class="flex items-center rounded-lg bg-slate-900/90 p-0.5 text-[0.65rem] font-extrabold shrink-0" title="Idioma del regex para el vendedor de PoE 2">
+                        <button type="button" id="btn-regex-lang-es" onclick="setRegexLang('es')" class="px-1.5 py-1 rounded-md transition cursor-pointer">ES</button>
+                        <button type="button" id="btn-regex-lang-en" onclick="setRegexLang('en')" class="px-1.5 py-1 rounded-md transition cursor-pointer">EN</button>
+                    </div>
+                    <button type="button" id="btn-regex-strict" onclick="copyRegex('strict')" class="bg-poe-gold/20 hover:bg-poe-gold/30 text-poe-gold border border-poe-gold/40 px-2 py-1 rounded-lg text-xs font-extrabold transition flex items-center gap-1 cursor-pointer shrink-0">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                        <span>Regex</span>
+                        <span id="btn-regex-strict-label">Estricto</span>
                     </button>
-                    <button type="button" id="btn-regex-broad" onclick="copyRegex('broad')" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 px-2 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer shrink-0">
-                        +Amplio
+                    <button type="button" id="btn-regex-broad" onclick="copyRegex('broad')" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 px-2 py-1 rounded-lg text-xs font-bold transition cursor-pointer shrink-0">
+                        Amplio
                     </button>
                 </div>
 
@@ -651,7 +655,8 @@
         let appState = {
             builds: {},       // { [buildId]: BuildJSON }
             activeBuildId: '',
-            progress: {}      // { [buildId]: { level, variantId, gems:{}, supports:{}, bonuses:{} } }
+            progress: {},     // { [buildId]: { level, variantId, gems:{}, supports:{}, bonuses:{} } }
+            regexLang: 'es'   // 'es' | 'en'
         };
 
         function loadAppState() {
@@ -663,7 +668,8 @@
                         appState = {
                             builds: parsed.builds || {},
                             activeBuildId: parsed.activeBuildId || '',
-                            progress: parsed.progress || {}
+                            progress: parsed.progress || {},
+                            regexLang: parsed.regexLang === 'en' ? 'en' : 'es'
                         };
                     }
                 }
@@ -803,13 +809,43 @@
                 srcLink.classList.add('hidden');
             }
 
-            // Regex buttons
+            // Regex buttons (ES / EN + Estricto / Amplio)
             const regexWrap = document.getElementById('regex-buttons');
-            if (build.regexStrict || build.regexBroad) {
+            const hasEn = !!(build.regexStrict || build.regexBroad);
+            const hasEs = !!(build.regexStrictEs || build.regexBroadEs);
+            if (hasEn || hasEs) {
+                const activeLang = getEffectiveRegexLang(build);
+                const curStrict = normalizePoeRegex(activeLang === 'es' ? build.regexStrictEs : build.regexStrict);
+                const curBroad = normalizePoeRegex(activeLang === 'es' ? build.regexBroadEs : build.regexBroad);
+
                 regexWrap.classList.remove('hidden');
                 regexWrap.classList.add('flex');
-                document.getElementById('btn-regex-strict').classList.toggle('hidden', !build.regexStrict);
-                document.getElementById('btn-regex-broad').classList.toggle('hidden', !build.regexBroad);
+
+                const btnEs = document.getElementById('btn-regex-lang-es');
+                const btnEn = document.getElementById('btn-regex-lang-en');
+                btnEs.disabled = !hasEs;
+                btnEn.disabled = !hasEn;
+                btnEs.className = !hasEs
+                    ? 'px-1.5 py-1 rounded-md text-slate-600 cursor-not-allowed'
+                    : (activeLang === 'es'
+                        ? 'px-1.5 py-1 rounded-md bg-poe-gold text-poe-bg shadow cursor-pointer transition'
+                        : 'px-1.5 py-1 rounded-md text-slate-400 hover:text-white cursor-pointer transition');
+                btnEn.className = !hasEn
+                    ? 'px-1.5 py-1 rounded-md text-slate-600 cursor-not-allowed'
+                    : (activeLang === 'en'
+                        ? 'px-1.5 py-1 rounded-md bg-poe-gold text-poe-bg shadow cursor-pointer transition'
+                        : 'px-1.5 py-1 rounded-md text-slate-400 hover:text-white cursor-pointer transition');
+                btnEs.title = hasEs ? 'Usar regex en Español (PoE 2 en español)' : 'Esta build no tiene regex en Español (re-importá con el Prompt Maestro actualizado)';
+                btnEn.title = hasEn ? 'Usar regex en Inglés (PoE 2 en inglés)' : 'Esta build no tiene regex en Inglés';
+
+                const btnStrict = document.getElementById('btn-regex-strict');
+                const btnBroad = document.getElementById('btn-regex-broad');
+                const lblStrict = document.getElementById('btn-regex-strict-label');
+                btnStrict.classList.toggle('hidden', !curStrict);
+                btnBroad.classList.toggle('hidden', !curBroad);
+                lblStrict.textContent = (curStrict && curBroad) ? 'Estricto' : 'Regex';
+                btnStrict.title = curStrict ? `Copiar Regex Estricto (${activeLang.toUpperCase()}): ${curStrict}` : '';
+                btnBroad.title = curBroad ? `Copiar Regex Amplio (${activeLang.toUpperCase()}): ${curBroad}` : '';
             } else {
                 regexWrap.classList.add('hidden');
                 regexWrap.classList.remove('flex');
@@ -1247,12 +1283,42 @@
             }
         }
 
+        function getEffectiveRegexLang(b) {
+            if (!b) return appState.regexLang === 'en' ? 'en' : 'es';
+            const hasEs = !!(b.regexStrictEs || b.regexBroadEs);
+            const hasEn = !!(b.regexStrict || b.regexBroad);
+            if (appState.regexLang === 'es' && hasEs) return 'es';
+            if (appState.regexLang === 'en' && hasEn) return 'en';
+            return hasEs ? 'es' : 'en';
+        }
+
+        function setRegexLang(lang) {
+            const b = getCurrentBuild();
+            if (!b) return;
+            const target = lang === 'en' ? 'en' : 'es';
+            const hasTarget = target === 'es' ? !!(b.regexStrictEs || b.regexBroadEs) : !!(b.regexStrict || b.regexBroad);
+            if (!hasTarget) {
+                showToast(`Esta build no tiene regex en ${target === 'es' ? 'Español' : 'Inglés'}`);
+                return;
+            }
+            appState.regexLang = target;
+            saveAppState();
+            renderApp();
+            showToast(`Regex cambiado a ${target === 'es' ? 'Español (ES)' : 'Inglés (EN)'}`);
+        }
+
         function copyRegex(mode) {
             const b = getCurrentBuild();
             if (!b) return;
-            const raw = mode === 'broad' ? b.regexBroad : b.regexStrict;
+            const lang = getEffectiveRegexLang(b);
+            const raw = lang === 'es'
+                ? (mode === 'broad' ? b.regexBroadEs : b.regexStrictEs)
+                : (mode === 'broad' ? b.regexBroad : b.regexStrict);
             const val = normalizePoeRegex(raw);
-            if (val) copyText(val, mode === 'broad' ? 'Regex Amplio copiado' : 'Regex copiado');
+            if (val) {
+                const tag = lang.toUpperCase();
+                copyText(val, mode === 'broad' ? `Regex Amplio (${tag}) copiado` : `Regex Estricto (${tag}) copiado`);
+            }
         }
 
         function downloadCurrentBuild() {
@@ -2782,7 +2848,10 @@ Te voy a pasar el archivo completo extraído de una guía de Mobalytics (mobalyt
 
 REGLAS ESTRICTAS (NO ROMPER):
 1. Leé TODAS las variantes / tabs incluidas en el archivo (en orden progresivo desde Level 1 hasta Endgame), revisando SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Regex de vendedor y Ascendencia.
-   - Regex de vendedor (PoE 2): NUNCA quites las comillas dobles externas ("...") si el regex contiene espacios (sin comillas PoE 2 parte en espacios y rompe la búsqueda). Si la guía trae exclusiones + inclusiones (incluso pegadas como "" sin espacio), separalas con un espacio ("!exclusiones" "inclusiones") y poné el regex completo en "regexStrict" (máx. 250 caracteres); opcionalmente poné solo las inclusiones con sus comillas ("inclusiones") en "regexBroad". NUNCA pongas un bloque de solo exclusiones ("!...") suelto en "regexBroad" ni en "regexStrict". Si la guía no trae regex, dejá "regexStrict": "" y "regexBroad": "".
+   - Regex de vendedor (PoE 2 — Inglés y Español):
+     * Solo completá los campos de regex si la guía original incluye un regex de vendedor (ej. en FAQ, Overview o Vendor Regex). Si la guía NO trae regex de vendedor, dejá los 4 campos vacíos ("").
+     * Inglés ("regexStrict" y "regexBroad"): NUNCA quites las comillas dobles externas ("...") si el regex contiene espacios (sin comillas PoE 2 parte en espacios y rompe la búsqueda). Si la guía trae exclusiones + inclusiones (incluso pegadas como "" sin espacio), separalas con un espacio ("!exclusiones" "inclusiones") en "regexStrict" (máx. 250 caracteres), y poné solo las inclusiones con sus comillas ("inclusiones") en "regexBroad". NUNCA pongas un bloque de solo exclusiones ("!...") suelto en "regexBroad" ni en "regexStrict".
+     * Español ("regexStrictEs" y "regexBroadEs"): siempre que la guía traiga regex en inglés, traducilo y adaptalo automáticamente a los tooltips reales de PoE 2 en español ("regexStrictEs" = "!exclusiones_es" "inclusiones_es", "regexBroadEs" = "inclusiones_es", máx. 250 caracteres, con comillas dobles). Usá punto "." en lugar de letras con tilde (ej: evasi.n, esp.ritu, da.o f.sico, da.o de rayo, bast.n, b.culo, precisi.n, m.xima) y términos claros en español (ej: arco|ballesta|maza|espada|daga|hacha|bast.n|varita|armadura:|escudo de energ, movimiento|resistencia|evasi.n|esp.ritu|velocidad de ataque|velocidad de lanzamiento|nivel de todas|esbirro|destreza|inteligencia|fuerza|todos los atributos). NUNCA uses abreviaturas ambiguas de 2-3 letras (como "o d") que matcheen palabras comunes del español. Si la build no usa espadas/dagas/hachas y el bloque de exclusiones filtra otros tipos de arma, incluí espada|daga|hacha en las exclusiones en español según corresponda.
 2. NO inventes datos y NO arrastres skills, supports ni rotaciones de una variante anterior si ya no figuran en SKILL_GEMS_CONFIGURADAS de ESA variante. No mezcles en "gems" ni en "supports" gemas mencionadas solo en texto libre (Mini Guide, Changelog o comentarios) si no están configuradas en SKILL_GEMS_CONFIGURADAS de esa variante.
 3. Variantes y rangos de nivel:
    - Si la guía tiene pestañas que son solo "Snapshots" de árbol/cierre de acto sin gemas ni equipo distintos (ej. "End of Act 1"), NO crees variantes vacías: consolidalas en su etapa correspondiente.
@@ -2812,8 +2881,10 @@ REGLAS ESTRICTAS (NO ROMPER):
   "sourceUrl": "URL original de la guía",
   "sourceDate": "Fecha o versión (ej: 12/12)",
   "theme": "sky | amber | emerald | violet | rose",
-  "regexStrict": "\\"!(excl)\\" \\"stat1|stat2\\" (con comillas dobles escapadas en JSON, o vacío si no tiene)",
-  "regexBroad": "\\"stat1|stat2\\" (solo inclusiones con comillas dobles, nunca solo !exclusiones, o vacío)",
+  "regexStrict": "\\"!(excl_en)\\" \\"stat1_en|stat2_en\\" (inglés, con comillas dobles escapadas en JSON, o vacío si la guía no trae regex)",
+  "regexBroad": "\\"stat1_en|stat2_en\\" (inglés, solo inclusiones con comillas dobles, nunca solo !exclusiones, o vacío)",
+  "regexStrictEs": "\\"!(excl_es)\\" \\"stat1_es|stat2_es\\" (español adaptado a PoE 2 con '.' en tildes, o vacío si la guía no trae regex)",
+  "regexBroadEs": "\\"stat1_es|stat2_es\\" (español, solo inclusiones con comillas dobles, o vacío)",
   "criticalWarning": "<strong>⚠️ CRÍTICO:</strong> Advertencia fija más importante de la build.",
   "ascendancy": [
     { "order": "1°", "name": "Nombre Nodo 1", "note": "Trial/Resumen" },
@@ -2896,6 +2967,8 @@ REGLAS ESTRICTAS (NO ROMPER):
             if (!data.author) data.author = 'Guía';
             data.regexStrict = normalizePoeRegex(data.regexStrict);
             data.regexBroad = normalizePoeRegex(data.regexBroad);
+            data.regexStrictEs = normalizePoeRegex(data.regexStrictEs);
+            data.regexBroadEs = normalizePoeRegex(data.regexBroadEs);
             if (!Array.isArray(data.ascendancy) || data.ascendancy.length === 0) {
                 data.ascendancy = [{ order: '1°', name: 'Ver guía', note: 'Sin especificar' }];
             }
@@ -2984,6 +3057,8 @@ REGLAS ESTRICTAS (NO ROMPER):
                 theme: 'emerald',
                 regexStrict: '"\\d+% i.+mov"',
                 regexBroad: '',
+                regexStrictEs: '"movimiento"',
+                regexBroadEs: '',
                 criticalWarning: '<strong>ℹ️ MODO DEMO:</strong> Esta es una plantilla vacía de prueba. Borrala con la ✕ arriba cuando importes tu primera guía real.',
                 ascendancy: [
                     { order: '1°', name: 'Ascendencia 1', note: 'Trial 1' },
