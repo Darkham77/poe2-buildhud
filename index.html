@@ -152,7 +152,7 @@
                                 </label>
                                 <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Valle de los Titanes (Valley of the Titans)">
                                     <input type="checkbox" data-bonus="a2-reliquias" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
-                                    <div><strong class="text-white">Medallón / Reliquias</strong> <span class="text-[0.65rem] text-slate-400">(Valle Titanes)</span>: <span class="text-violet-300">Charm Buff</span></div>
+                                    <div><strong class="text-white">Medallón / Reliquias</strong> <span class="text-[0.65rem] text-slate-400">(Valle Titanes)</span>: <span id="qr-a2-reliquias" class="text-violet-300">Charm Buff</span></div>
                                 </label>
                                 <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Deshar">
                                     <input type="checkbox" data-bonus="a2-letter" data-type="pas" data-val="2" class="boss-check mt-0.5 accent-emerald-500">
@@ -176,7 +176,7 @@
                                 </label>
                                 <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Las criptas venenosas (Venom Crypts)">
                                     <input type="checkbox" data-bonus="a3-venom" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
-                                    <div><strong class="text-white">Vial Venenoso</strong> <span class="text-[0.65rem] text-slate-400">(Criptas ven.)</span>: <span class="text-violet-300">Buff elegible</span></div>
+                                    <div><strong class="text-white">Vial Venenoso</strong> <span class="text-[0.65rem] text-slate-400">(Criptas ven.)</span>: <span id="qr-a3-venom" class="text-violet-300">Buff elegible</span></div>
                                 </label>
                                 <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Taller de máquinas (Jiquani's Machinarium)">
                                     <input type="checkbox" data-bonus="a3-blackjaw" data-type="res" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
@@ -196,15 +196,15 @@
                                 </label>
                                 <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Isla Whakapanu (Whakapanu Island)">
                                     <input type="checkbox" data-bonus="a4-whaka" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
-                                    <div><strong class="text-white">Gran Blanco</strong> <span class="text-[0.65rem] text-slate-400">(Whakapanu)</span>: <span class="text-violet-300">Buff Defensa</span></div>
+                                    <div><strong class="text-white">Gran Blanco</strong> <span class="text-[0.65rem] text-slate-400">(Whakapanu)</span>: <span id="qr-a4-whaka" class="text-violet-300">Buff Defensa</span></div>
                                 </label>
                                 <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Prisión Abandonada (Abandoned Prison)">
                                     <input type="checkbox" data-bonus="a4-prison" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
-                                    <div><strong class="text-white">Diosa Justicia</strong> <span class="text-[0.65rem] text-slate-400">(Prisión Aband.)</span>: <span class="text-sky-300">+30% Flasks</span></div>
+                                    <div><strong class="text-white">Diosa Justicia</strong> <span class="text-[0.65rem] text-slate-400">(Prisión Aband.)</span>: <span id="qr-a4-prison" class="text-sky-300">+30% Flasks</span></div>
                                 </label>
                                 <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Salas de los Muertos (Halls of the Dead)">
                                     <input type="checkbox" data-bonus="a4-halls" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
-                                    <div><strong class="text-white">Pruebas Karui</strong> <span class="text-[0.65rem] text-slate-400">(Salas Muertos)</span>: <span class="text-amber-300">+5% Res / Stats</span></div>
+                                    <div><strong class="text-white">Pruebas Karui</strong> <span class="text-[0.65rem] text-slate-400">(Salas Muertos)</span>: <span id="qr-a4-halls" class="text-amber-300">+5% Res / Stats</span></div>
                                 </label>
                                 <label class="flex items-start gap-2 cursor-pointer" title="Mapa oficial: Ojo de Hinekora (Eye of Hinekora)">
                                     <input type="checkbox" data-bonus="a4-hinekora" data-type="buff" data-val="1" class="boss-check mt-0.5 accent-emerald-500">
@@ -314,9 +314,12 @@
                 <span id="alert-badge" class="px-2.5 py-0.5 rounded-md text-xs font-black uppercase tracking-wider bg-sky-400 text-poe-bg shrink-0">LVL 1</span>
                 <p id="alert-text" class="text-xs sm:text-sm text-white font-medium leading-snug"></p>
             </div>
-            <div class="flex items-center gap-2 text-xs bg-black/40 px-3 py-1 rounded-lg border border-poe-border shrink-0 self-start sm:self-center">
-                <span class="text-slate-400">Arma:</span>
-                <span id="target-weapon-text" class="font-extrabold text-poe-gold"></span>
+            <div class="flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
+                <button type="button" id="preview-stage-pill" onclick="jumpToCurrentLevelVariant()" class="hidden items-center gap-1 text-[0.68rem] font-extrabold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/50 px-2 py-1 rounded-lg transition cursor-pointer" title="Estás viendo otra etapa manualmente. Clic para volver a la etapa de tu Nivel PJ actual."></button>
+                <div class="flex items-center gap-2 text-xs bg-black/40 px-3 py-1 rounded-lg border border-poe-border">
+                    <span class="text-slate-400">Arma:</span>
+                    <span id="target-weapon-text" class="font-extrabold text-poe-gold"></span>
+                </div>
             </div>
         </div>
 
@@ -338,14 +341,17 @@
                     <div id="variant-gems-container" class="flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1"></div>
                 </div>
 
-                <div class="flex flex-col flex-1 min-h-0 pt-2 border-t border-poe-border">
+                <div class="flex flex-col flex-1 min-h-0 pt-2 border-t border-poe-border relative">
                     <div class="flex items-center justify-between pb-1 mb-1 shrink-0">
                         <h3 class="text-xs font-extrabold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
                             <span>🔮</span> Orden Uncut SUPPORT Gems
                         </h3>
-                        <span id="variant-supports-counter" class="text-xs font-bold text-slate-400">0/0</span>
+                        <div class="flex items-center gap-1.5">
+                            <span id="supports-scroll-hint" class="hidden text-[0.6rem] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40">↓ Más abajo</span>
+                            <span id="variant-supports-counter" class="text-xs font-bold text-slate-400">0/0</span>
+                        </div>
                     </div>
-                    <div id="variant-supports-container" class="flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1"></div>
+                    <div id="variant-supports-container" onscroll="updateSupportsScrollHint()" class="flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1"></div>
                 </div>
 
                 <div id="variant-gem-priority-footer" class="pt-1.5 border-t border-poe-border text-[0.68rem] text-slate-300 shrink-0 leading-tight"></div>
@@ -353,12 +359,12 @@
 
             <!-- COLUMNA 2: NOTAS DE LA VARIANTE -->
             <section class="lg:col-span-4 bg-poe-card border border-poe-gold/40 rounded-2xl p-3 2xl:p-4 flex flex-col justify-between min-h-0">
-                <div id="variant-gems-section" class="flex flex-col flex-1 min-h-0">
+                <div id="variant-notes-section" class="flex flex-col flex-1 min-h-0">
                     <div class="flex items-center justify-between border-b border-poe-border pb-1.5 mb-2 shrink-0">
                         <h2 id="variant-notes-title" class="text-xs font-extrabold uppercase tracking-wider text-poe-gold flex items-center gap-1.5 truncate"></h2>
                         <span id="build-author-badge" class="text-[0.65rem] font-bold px-2 py-0.5 rounded bg-poe-gold/15 text-poe-gold shrink-0"></span>
                     </div>
-                    <div id="variant-notes-container" class="flex-1 flex flex-col justify-between gap-2 overflow-y-auto pr-1"></div>
+                    <div id="variant-notes-container" class="flex-1 flex flex-col justify-start gap-2 overflow-y-auto pr-1"></div>
                 </div>
                 <div id="build-critical-warning" class="mt-2 pt-1.5 border-t border-poe-border text-[0.68rem] text-rose-300 shrink-0"></div>
             </section>
@@ -386,7 +392,7 @@
                         <h2 class="text-xs font-extrabold uppercase tracking-wider text-white border-b border-poe-border pb-1 mb-1.5 flex items-center gap-1.5 shrink-0">
                             <span>⚔️</span> Prioridad de Equipo & Jewels
                         </h2>
-                        <div id="variant-gear-box" class="flex-1 flex flex-col justify-between gap-1.5 min-h-0 overflow-y-auto pr-1"></div>
+                        <div id="variant-gear-box" class="flex-1 flex flex-col justify-start gap-1.5 min-h-0 overflow-y-auto pr-1"></div>
                     </div>
 
                     <div class="mt-2 pt-1.5 border-t border-poe-border text-[0.68rem] shrink-0">
@@ -860,10 +866,11 @@
             document.getElementById('variant-rotation-title').className = `text-xs font-extrabold uppercase tracking-wider ${theme.heading} flex items-center gap-1.5`;
             document.getElementById('asc-title').className = `font-extrabold uppercase ${theme.heading} block mb-1`;
 
-            // Renderizar checkboxes de jefes según progreso
+            // Renderizar checkboxes de jefes según progreso + elecciones recomendadas de la build (questRewards)
             document.querySelectorAll('.boss-check').forEach(cb => {
                 cb.checked = !!(prog.bonuses && prog.bonuses[cb.dataset.bonus]);
             });
+            renderQuestRewardLabels(build);
             renderBonuses(prog.bonuses || {});
 
             // Renderizar Ascendencia y Notas fijas
@@ -904,6 +911,59 @@
             return build.variants.find(v => v.id === prog.variantId) || build.variants[0];
         }
 
+        const DEFAULT_QUEST_REWARDS = {
+            'a2-reliquias': { text: 'Charm Buff', cls: 'text-violet-300' },
+            'a3-venom': { text: 'Buff elegible', cls: 'text-violet-300' },
+            'a4-whaka': { text: 'Buff Defensa', cls: 'text-violet-300' },
+            'a4-prison': { text: '+30% Flasks', cls: 'text-sky-300' },
+            'a4-halls': { text: '+5% Res / Stats', cls: 'text-amber-300' }
+        };
+
+        function renderQuestRewardLabels(build) {
+            const qr = (build && build.questRewards && typeof build.questRewards === 'object') ? build.questRewards : {};
+            const aliasMap = {
+                'a2-reliquias': qr['a2-reliquias'] || qr['a2-medallion'] || '',
+                'a3-venom': qr['a3-venom'] || '',
+                'a4-whaka': qr['a4-whaka'] || '',
+                'a4-prison': qr['a4-prison'] || '',
+                'a4-halls': qr['a4-halls'] || ''
+            };
+            Object.entries(DEFAULT_QUEST_REWARDS).forEach(([key, def]) => {
+                const el = document.getElementById('qr-' + key);
+                if (!el) return;
+                const custom = String(aliasMap[key] || '').trim();
+                if (custom) {
+                    el.textContent = custom;
+                    el.className = 'text-poe-gold font-bold';
+                    el.title = `Elección recomendada por esta guía: ${custom}`;
+                } else {
+                    el.textContent = def.text;
+                    el.className = def.cls;
+                    el.title = 'Sin elección específica en el JSON de esta build';
+                }
+            });
+        }
+
+        function jumpToCurrentLevelVariant() {
+            const build = getCurrentBuild();
+            const prog = getCurrentProgress();
+            if (!build || !prog) return;
+            const lvVar = getVariantForLevel(build, prog.level);
+            if (lvVar) {
+                prog.variantId = lvVar.id;
+                saveAppState();
+                renderApp();
+            }
+        }
+
+        function updateSupportsScrollHint() {
+            const box = document.getElementById('variant-supports-container');
+            const hint = document.getElementById('supports-scroll-hint');
+            if (!box || !hint) return;
+            const hasMoreBelow = (box.scrollHeight - box.clientHeight - box.scrollTop) > 10;
+            hint.classList.toggle('hidden', !hasMoreBelow);
+        }
+
         function getVariantForLevel(build, lvl) {
             return build.variants.find(v => lvl >= v.minLevel && lvl <= v.maxLevel) || build.variants[build.variants.length - 1];
         }
@@ -911,8 +971,21 @@
         function renderLevelAlert(build, prog) {
             const lvl = prog.level;
             const v = getActiveVariant(build, prog);
+            const lvlVar = getVariantForLevel(build, lvl);
             document.getElementById('char-level-display').textContent = lvl;
             document.getElementById('target-weapon-text').textContent = v.weapon || '—';
+
+            const previewPill = document.getElementById('preview-stage-pill');
+            if (previewPill) {
+                if (lvlVar && v && lvlVar.id !== v.id) {
+                    previewPill.textContent = `👁️ Viendo ${v.tabLabel} · Volver a ${lvlVar.tabLabel}`;
+                    previewPill.classList.remove('hidden');
+                    previewPill.classList.add('inline-flex');
+                } else {
+                    previewPill.classList.add('hidden');
+                    previewPill.classList.remove('inline-flex');
+                }
+            }
 
             const alerts = Array.isArray(build.levelAlerts) ? build.levelAlerts : [];
             const match = alerts.find(a => lvl >= a.minLevel && lvl <= a.maxLevel);
@@ -953,10 +1026,14 @@
             }
         }
 
-        function renderIconHtml(iconUrl, color, isSupport) {
+        function renderIconHtml(iconUrl, color, isSupport, compact = false) {
             const fill = GEM_FILLS[color] || (isSupport ? '#c084fc' : '#38bdf8');
-            const size = isSupport ? 'w-6 h-6 2xl:w-7 2xl:h-7' : 'w-7 h-7 2xl:w-8 2xl:h-8';
-            const svgSize = isSupport ? 'w-3.5 h-3.5 2xl:w-4 2xl:h-4' : 'w-4 h-4 2xl:w-5 2xl:h-5';
+            const size = compact
+                ? 'w-4 h-4 2xl:w-5 2xl:h-5'
+                : (isSupport ? 'w-5 h-5 2xl:w-6 2xl:h-6' : 'w-6 h-6 2xl:w-7 2xl:h-7');
+            const svgSize = compact
+                ? 'w-3 h-3'
+                : (isSupport ? 'w-3.5 h-3.5' : 'w-4 h-4');
             const shape = isSupport
                 ? `<circle cx="12" cy="12" r="8"/>`
                 : `<polygon points="12 2 21 8.5 21 15.5 12 22 3 15.5 3 8.5 12 2"/>`;
@@ -967,7 +1044,9 @@
 
         function renderVariantContent(build, prog, theme) {
             const v = getActiveVariant(build, prog);
-            document.getElementById('variant-gems-title').innerHTML = `<span>💎</span> Skills — ${escapeHtml(v.title)}`;
+            const gemsTitleEl = document.getElementById('variant-gems-title');
+            gemsTitleEl.innerHTML = `<span>💎</span> Skills`;
+            gemsTitleEl.title = `Skills — ${v.title}`;
 
             // Separa el Spirit del attrReq para mostrarlo en su propio pill dorado
             const rawAttr = String(v.attrReq || '—');
@@ -990,15 +1069,20 @@
             // Skills (con orden reactivo: Obtener -> Subir de Nivel cuando están todas tildadas o en modo manual)
             const allChecked = v.gems.length > 0 && v.gems.every((g, i) => !!(prog.gems && prog.gems[g.id || `${v.id}-g${i}`]));
             const hasUpgradeRanks = v.gems.some(g => typeof g.upgradeRank === 'number');
-            const effectiveMode = prog.gemSortMode === 'upgrade' ? 'upgrade' : (prog.gemSortMode === 'unlock' ? 'unlock' : (allChecked && hasUpgradeRanks ? 'upgrade' : 'unlock'));
+            const effectiveMode = !hasUpgradeRanks
+                ? 'unlock'
+                : (prog.gemSortMode === 'upgrade' ? 'upgrade' : (prog.gemSortMode === 'unlock' ? 'unlock' : (allChecked ? 'upgrade' : 'unlock')));
 
             const sortBtn = document.getElementById('btn-gem-sort-mode');
-            if (effectiveMode === 'upgrade') {
-                sortBtn.textContent = '⬆️ Subir Lvl';
-                sortBtn.className = 'text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition cursor-pointer';
-            } else {
-                sortBtn.textContent = '📋 Obtener';
-                sortBtn.className = 'text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition cursor-pointer';
+            sortBtn.classList.toggle('hidden', !hasUpgradeRanks);
+            if (hasUpgradeRanks) {
+                if (effectiveMode === 'upgrade') {
+                    sortBtn.textContent = '⬆️ Subir Lvl';
+                    sortBtn.className = 'text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition cursor-pointer';
+                } else {
+                    sortBtn.textContent = '📋 Obtener';
+                    sortBtn.className = 'text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition cursor-pointer';
+                }
             }
 
             const indexedGems = v.gems.map((g, i) => ({ g, i }));
@@ -1011,13 +1095,13 @@
             const gemsSection = document.getElementById('variant-gems-section');
             if (gemsSection) {
                 gemsSection.className = (gemsUseGrid || supsList.length > 10)
-                    ? 'flex flex-col shrink-0 min-h-0 max-h-[46%]'
-                    : 'flex flex-col flex-1 min-h-0';
+                    ? 'flex flex-col shrink-0 min-h-0 max-h-[45%]'
+                    : 'flex flex-col shrink-0 min-h-0';
             }
             const gemsContainer = document.getElementById('variant-gems-container');
             gemsContainer.className = gemsUseGrid
                 ? 'flex-1 grid grid-cols-1 sm:grid-cols-2 gap-1 content-start text-xs overflow-y-auto pr-1'
-                : 'flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1';
+                : 'flex-1 flex flex-col justify-start gap-1 text-xs overflow-y-auto pr-1';
 
             let checkedGems = 0;
             const gemsHtml = indexedGems.map(({ g, i }) => {
@@ -1028,17 +1112,18 @@
                 const canUnlockNow = !isChecked && typeof g.unlockLevel === 'number' && prog.level >= g.unlockLevel;
                 const rowHighlight = canUnlockNow ? 'border-emerald-400/70 bg-emerald-950/20' : 'border-poe-border/80 bg-poe-cardInner';
                 const prefixRank = effectiveMode === 'upgrade' && typeof g.upgradeRank === 'number' ? `${g.upgradeRank}° ` : '';
-                const rowPad = gemsUseGrid ? 'px-2 py-1 gap-1.5' : 'px-2.5 py-1 2xl:py-1.5 gap-2';
-                const tagCls = gemsUseGrid ? 'text-[0.58rem] px-1.5 py-0.5 whitespace-nowrap' : 'text-[0.62rem] px-1.5 py-0.5 whitespace-nowrap';
+                const rowPad = gemsUseGrid ? 'px-1.5 py-1 gap-1' : 'px-2.5 py-1 2xl:py-1.5 gap-2';
+                const tagCls = gemsUseGrid ? 'text-[0.54rem] px-1 py-0.5 whitespace-nowrap' : 'text-[0.62rem] px-1.5 py-0.5 whitespace-nowrap';
+                const nameCls = gemsUseGrid ? 'font-bold text-white truncate text-[0.72rem] 2xl:text-xs' : 'font-bold text-white truncate';
                 return `
                     <label class="flex items-center justify-between ${rowPad} rounded-lg ${rowHighlight} hover:bg-slate-800/70 border cursor-pointer transition min-w-0">
-                        <div class="flex items-center gap-1.5 min-w-0">
+                        <div class="flex items-center gap-1 min-w-0">
                             <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleCheck('gems', '${escapeHtml(gid)}', this.checked)" class="gem-check w-3.5 h-3.5 ${theme.accent} shrink-0">
                             ${renderIconHtml(g.icon, g.color, false)}
-                            <span class="font-bold text-white truncate" title="${escapeHtml(g.name)}">${escapeHtml(prefixRank + g.name)}</span>
+                            <span class="${nameCls}" title="${escapeHtml(prefixRank + g.name)}">${escapeHtml(prefixRank + g.name)}</span>
                         </div>
                         <div class="flex items-center gap-1 shrink-0">
-                            ${canUnlockNow ? '<span class="text-[0.58rem] font-black px-1 py-0.5 rounded bg-emerald-500/25 text-emerald-300">YA</span>' : ''}
+                            ${canUnlockNow ? '<span class="text-[0.55rem] font-black px-1 py-0.5 rounded bg-emerald-500/25 text-emerald-300">YA</span>' : ''}
                             <span class="${tagCls} font-extrabold rounded ${badgeCls}" title="${escapeHtml(g.tag || 'Skill')}">${escapeHtml(g.tag || 'Skill')}</span>
                         </div>
                     </label>
@@ -1047,13 +1132,14 @@
             gemsContainer.innerHTML = gemsHtml;
             document.getElementById('variant-gems-counter').textContent = `${checkedGems}/${v.gems.length}`;
 
-            // Supports: 1 col (<=7), 2 cols (8..12), agrupado por skill (>12)
+            // Supports: 1 col (<=10), 2 cols (11..12), agrupado por skill (>12, ultra-compacto si >20)
             const supsContainer = document.getElementById('variant-supports-container');
             let checkedSups = 0;
             let supsHtml = '';
 
             if (supsList.length > 12) {
-                supsContainer.className = 'flex-1 flex flex-col gap-1 content-start text-xs overflow-y-auto pr-1';
+                const denseSups = supsList.length > 20;
+                supsContainer.className = `flex-1 flex flex-col ${denseSups ? 'gap-0.5' : 'gap-1'} content-start text-xs overflow-y-auto pr-1`;
                 const groups = [];
                 const groupMap = new Map();
                 supsList.forEach((s, i) => {
@@ -1069,23 +1155,28 @@
                     groupMap.get(targetName).items.push({ s, i, sid, isChecked });
                 });
 
+                const grpPad = denseSups ? 'px-1.5 py-0.5 gap-0.5' : 'px-2 py-0.5 gap-1';
+                const chipCls = denseSups
+                    ? 'inline-flex items-center gap-1 px-1 py-0.5 rounded bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 cursor-pointer transition text-[0.62rem]'
+                    : 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 cursor-pointer transition text-[0.66rem]';
+
                 supsHtml = groups.map(grp => `
-                    <div class="px-2 py-0.5 rounded-lg bg-poe-cardInner border border-poe-border/70 flex flex-wrap items-center gap-1">
-                        <span class="text-sky-300 font-extrabold text-[0.68rem] mr-0.5 shrink-0">${escapeHtml(grp.target)}:</span>
+                    <div class="${grpPad} rounded-lg bg-poe-cardInner border border-poe-border/70 flex flex-wrap items-center">
+                        <span class="text-sky-300 font-extrabold text-[0.65rem] mr-1 shrink-0">${escapeHtml(grp.target)}:</span>
                         ${grp.items.map(({ s, i, sid, isChecked }) => `
-                            <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 cursor-pointer transition text-[0.66rem]" title="${escapeHtml((s.order || `${i + 1}°`) + ' ' + s.name)}">
+                            <label class="${chipCls}" title="${escapeHtml((s.order || `${i + 1}°`) + ' ' + s.name)}">
                                 <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleCheck('supports', '${escapeHtml(sid)}', this.checked)" class="gem-check w-3 h-3 accent-purple-400 shrink-0">
-                                ${renderIconHtml(s.icon, s.color || 'purple', true)}
+                                ${renderIconHtml(s.icon, s.color || 'purple', true, denseSups)}
                                 <span class="text-purple-200 font-semibold whitespace-nowrap">${escapeHtml(s.order ? s.order + ' ' : '')}${escapeHtml(s.name)}</span>
                             </label>
                         `).join('')}
                     </div>
                 `).join('');
             } else {
-                const supsUseGrid = supsList.length >= 8;
+                const supsUseGrid = supsList.length >= 11;
                 supsContainer.className = supsUseGrid
                     ? 'flex-1 grid grid-cols-1 sm:grid-cols-2 gap-1 content-start text-xs overflow-y-auto pr-1'
-                    : 'flex-1 flex flex-col justify-between gap-1 text-xs overflow-y-auto pr-1';
+                    : 'flex-1 flex flex-col justify-start gap-1 text-xs overflow-y-auto pr-1';
 
                 supsHtml = supsList.map((s, i) => {
                     const sid = s.id || `${v.id}-s${i}`;
@@ -1094,7 +1185,7 @@
                     const supPad = supsUseGrid ? 'px-2 py-1 gap-1.5' : 'px-2.5 py-1 2xl:py-1.5 gap-2';
                     const targetCls = supsUseGrid ? 'text-[0.6rem] max-w-[44%] truncate' : 'text-[0.65rem] shrink-0';
                     return `
-                        <label class="flex items-center justify-between ${supPad} rounded-lg bg-poe-cardInner hover:bg-slate-800/70 border border-poe-border/70 cursor-pointer transition min-w-0">
+                        <label class="flex items-center justify-between ${supPad} rounded-lg bg-poe-cardInner hover:bg-slate-800/70 border border-poe-border/70 cursor-pointer transition min-w-0 shrink-0">
                             <div class="flex items-center gap-1.5 min-w-0">
                                 <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleCheck('supports', '${escapeHtml(sid)}', this.checked)" class="gem-check w-3.5 h-3.5 accent-purple-400 shrink-0">
                                 ${renderIconHtml(s.icon, s.color || 'purple', true)}
@@ -1107,18 +1198,19 @@
             }
             supsContainer.innerHTML = supsHtml || '<div class="text-slate-500 text-xs p-2">Sin supports específicos en esta etapa.</div>';
             document.getElementById('variant-supports-counter').textContent = `${checkedSups}/${supsList.length}`;
+            requestAnimationFrame(updateSupportsScrollHint);
 
-            // Notas
+            // Notas (compactas y naturales, sin estirar espacios vacíos)
             document.getElementById('variant-notes-container').innerHTML = v.notes.map(n => `
-                <div class="flex-1 flex flex-col justify-center p-2.5 2xl:p-3 rounded-xl bg-poe-cardInner border border-poe-border/90">
+                <div class="shrink-0 flex flex-col p-2.5 2xl:p-3 rounded-xl bg-poe-cardInner border border-poe-border/90">
                     <strong class="text-poe-gold block mb-0.5 text-xs xl:text-[0.82rem] 2xl:text-sm">• ${escapeHtml(n.title)}</strong>
                     <p class="text-slate-200 leading-snug text-xs xl:text-[0.78rem] 2xl:text-sm">${sanitizeRichText(n.text)}</p>
                 </div>
             `).join('');
 
-            // Equipo
+            // Equipo (natural, sin estirar espacios vacíos)
             document.getElementById('variant-gear-box').innerHTML = v.gear.map(item => `
-                <div class="flex-1 shrink-0 flex flex-col justify-center px-2.5 py-1.5 2xl:py-2 rounded-xl bg-poe-cardInner border border-poe-border">
+                <div class="shrink-0 flex flex-col px-2.5 py-1.5 2xl:py-2 rounded-xl bg-poe-cardInner border border-poe-border">
                     <strong class="${theme.heading} text-xs xl:text-[0.8rem] block mb-0.5">${escapeHtml(item.label)}</strong>
                     <span class="text-slate-200 text-xs xl:text-[0.76rem] leading-snug">${sanitizeRichText(item.val)}</span>
                 </div>
@@ -1317,7 +1409,11 @@
             const val = normalizePoeRegex(raw);
             if (val) {
                 const tag = lang.toUpperCase();
-                copyText(val, mode === 'broad' ? `Regex Amplio (${tag}) copiado` : `Regex Estricto (${tag}) copiado`);
+                const kind = mode === 'broad' ? 'Amplio' : 'Estricto';
+                const msg = val.length > 250
+                    ? `⚠️ Regex ${kind} (${tag}) copiado (${val.length}/250 chars — excede límite de PoE 2)`
+                    : `Regex ${kind} (${tag}) copiado`;
+                copyText(val, msg);
             }
         }
 
@@ -1977,9 +2073,10 @@
   const extractSkillUpgradePriority = variantBodyRaw => {
     if (!variantBodyRaw) return [];
     const lines = variantBodyRaw.split('\\n').map(l => normSpace(l));
-    const headingRe = /^((?:\\d+\\s*-?\\s*link|skill(?:s)?|gem(?:s)?|skill\\s+upgrade|gem\\s+upgrade|skill\\s+level(?:ing|ling)?|gem\\s+level(?:ing|ling)?|level(?:ing|ling)?|upgrade|quality|jeweller'?s?\\s*orb|socket)\\s+(?:upgrade\\s+|level(?:ing|ling)?\\s+)?(?:priority|order))\\s*:?(?:\\s+(.*))?$/i;
+    const headingRe = /^((?:\\d+\\s*-?\\s*link|spirit\\s+gem\\s+upgrade|spirit\\s+gem|skill(?:s)?\\s+upgrade|gem(?:s)?\\s+upgrade|gem(?:s)?\\s+socket|skill(?:s)?\\s+level(?:ing|ling)?|gem(?:s)?\\s+level(?:ing|ling)?|skill(?:s)?|gem(?:s)?|level(?:ing|ling)?|upgrade|quality|jeweller'?s?\\s*orb|socket)\\s+(?:upgrade\\s+|level(?:ing|ling)?\\s+)?(?:priority|order))\\s*:?(?:\\s+(.*))?$/i;
     const excludeRe = /^(?:equipment|gear|stat|mod|flask|passive|gem)\\s+priorit/i;
     const stopRe = /^(Equipment|Equipment Priority|Gear Priority|Gear Priorities|Crafting|Passive Tree|Quest Rewards|Changelog|Rotation|Single target|Map clear|AoE|Skill Gems|Weapon Set|Weapon Breakpoint|Ascendancy Order|Notable League Mechanics)$/i;
+    const anyPriorityHeadingRe = /^[A-Z][A-Za-z0-9\\s'-]{2,40}\\s+(?:Priority|Order):?$/;
 
     const results = [];
     const seen = new Set();
@@ -2004,7 +2101,7 @@
         }
         blankStreak = 0;
         if (!/[a-z0-9>▶→]/i.test(nextLn)) break;
-        if (stopRe.test(nextLn) || headingRe.test(nextLn) || /^Source:/i.test(nextLn)) break;
+        if (stopRe.test(nextLn) || headingRe.test(nextLn) || anyPriorityHeadingRe.test(nextLn) || /^Source:/i.test(nextLn)) break;
         parts.push(nextLn);
       }
 
@@ -2847,11 +2944,12 @@
 Te voy a pasar el archivo completo extraído de una guía de Mobalytics (mobalytics-build-completa.txt, con INFO_GENERAL_GUIA y cada VARIANTE separada en SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, RESTO_CONTENIDO_VARIANTE e ICONOS_DETECTADOS).
 
 REGLAS ESTRICTAS (NO ROMPER):
-1. Leé TODAS las variantes / tabs incluidas en el archivo (en orden progresivo desde Level 1 hasta Endgame), revisando SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Regex de vendedor y Ascendencia.
+1. Leé TODAS las variantes / tabs incluidas en el archivo (en orden progresivo desde Level 1 hasta Endgame), revisando SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Quest Rewards (elecciones permanentes de campaña), Regex de vendedor y Ascendencia.
+   - Quest Rewards ("questRewards"): si en SECCIONES_COMUNES_PIE (o en la guía) figuran elecciones recomendadas de campaña para Valley of the Titans ("a2-reliquias"), The Venom Crypts ("a3-venom"), Whakapanu Island / Great White One ("a4-whaka"), Abandoned Prison / Goddess of Justice ("a4-prison") o Halls of the Dead ("a4-halls"), completá cada clave con un resumen corto y claro (ej. "25% Stun Threshold", "+5% Fire/Cold/Light Res", "Deflection = 12% Evasion"). Si alguna no figura en la guía, dejala vacía "".
    - Regex de vendedor (PoE 2 — Inglés y Español):
      * Solo completá los campos de regex si la guía original incluye un regex de vendedor (ej. en FAQ, Overview o Vendor Regex). Si la guía NO trae regex de vendedor, dejá los 4 campos vacíos ("").
      * Inglés ("regexStrict" y "regexBroad"): NUNCA quites las comillas dobles externas ("...") si el regex contiene espacios (sin comillas PoE 2 parte en espacios y rompe la búsqueda). Si la guía trae exclusiones + inclusiones (incluso pegadas como "" sin espacio), separalas con un espacio ("!exclusiones" "inclusiones") en "regexStrict" (máx. 250 caracteres), y poné solo las inclusiones con sus comillas ("inclusiones") en "regexBroad". NUNCA pongas un bloque de solo exclusiones ("!...") suelto en "regexBroad" ni en "regexStrict".
-     * Español ("regexStrictEs" y "regexBroadEs"): siempre que la guía traiga regex en inglés, traducilo y adaptalo automáticamente a los tooltips reales de PoE 2 en español ("regexStrictEs" = "!exclusiones_es" "inclusiones_es", "regexBroadEs" = "inclusiones_es", máx. 250 caracteres, con comillas dobles). Usá punto "." en lugar de letras con tilde (ej: evasi.n, esp.ritu, da.o f.sico, da.o de rayo, bast.n, b.culo, precisi.n, m.xima) y términos claros en español (ej: arco|ballesta|maza|espada|daga|hacha|bast.n|varita|armadura:|escudo de energ, movimiento|resistencia|evasi.n|esp.ritu|velocidad de ataque|velocidad de lanzamiento|nivel de todas|esbirro|destreza|inteligencia|fuerza|todos los atributos). NUNCA uses abreviaturas ambiguas de 2-3 letras (como "o d") que matcheen palabras comunes del español. Si la build no usa espadas/dagas/hachas y el bloque de exclusiones filtra otros tipos de arma, incluí espada|daga|hacha en las exclusiones en español según corresponda.
+     * Español ("regexStrictEs" y "regexBroadEs"): siempre que la guía traiga regex en inglés, traducilo y adaptalo automáticamente a los tooltips reales de PoE 2 en español ("regexStrictEs" = "!exclusiones_es" "inclusiones_es", "regexBroadEs" = "inclusiones_es", máx. 250 caracteres, con comillas dobles). Usá punto "." en lugar de letras con tilde (ej: evasi.n, esp.ritu, da.o f.sico, da.o de rayo, bast.n, b.culo, precisi.n, m.xima) y términos claros en español. OJO con traducciones engañosas: en inglés "bow" excluye Bow y Crossbow, así que en español traducilo siempre como "arco|ballesta" (salvo que la build use ballesta); "staff"/"quarterstaff" traducilo como "bast.n|b.culo". NUNCA uses abreviaturas ambiguas de 2-3 letras (como "o d") que matcheen palabras comunes del español. Si la build no usa espadas/dagas/hachas y el bloque de exclusiones filtra otros tipos de arma, incluí espada|daga|hacha en las exclusiones en español según corresponda.
 2. NO inventes datos y NO arrastres skills, supports ni rotaciones de una variante anterior si ya no figuran en SKILL_GEMS_CONFIGURADAS de ESA variante. No mezcles en "gems" ni en "supports" gemas mencionadas solo en texto libre (Mini Guide, Changelog o comentarios) si no están configuradas en SKILL_GEMS_CONFIGURADAS de esa variante.
 3. Variantes y rangos de nivel:
    - Si la guía tiene pestañas que son solo "Snapshots" de árbol/cierre de acto sin gemas ni equipo distintos (ej. "End of Act 1"), NO crees variantes vacías: consolidalas en su etapa correspondiente.
@@ -2885,6 +2983,13 @@ REGLAS ESTRICTAS (NO ROMPER):
   "regexBroad": "\\"stat1_en|stat2_en\\" (inglés, solo inclusiones con comillas dobles, nunca solo !exclusiones, o vacío)",
   "regexStrictEs": "\\"!(excl_es)\\" \\"stat1_es|stat2_es\\" (español adaptado a PoE 2 con '.' en tildes, o vacío si la guía no trae regex)",
   "regexBroadEs": "\\"stat1_es|stat2_es\\" (español, solo inclusiones con comillas dobles, o vacío)",
+  "questRewards": {
+    "a2-reliquias": "Elección de Valley of the Titans (ej: +1 Charm Slot / 30% Charm Duration, o vacío)",
+    "a3-venom": "Elección de The Venom Crypts (ej: 25% Stun Threshold / Ailment / Mana Regen, o vacío)",
+    "a4-whaka": "Elección de Whakapanu / Great White One (ej: Deflection = 12% Evasion, o vacío)",
+    "a4-prison": "Elección de Abandoned Prison / Goddess of Justice (ej: +30% Life Flask Recovery, o vacío)",
+    "a4-halls": "Elección de Halls of the Dead (ej: +5% Fire/Cold/Light Res o +5 Dex/Int/Str, o vacío)"
+  },
   "criticalWarning": "<strong>⚠️ CRÍTICO:</strong> Advertencia fija más importante de la build.",
   "ascendancy": [
     { "order": "1°", "name": "Nombre Nodo 1", "note": "Trial/Resumen" },
@@ -3042,7 +3147,10 @@ REGLAS ESTRICTAS (NO ROMPER):
             closeImportModal();
             document.getElementById('json-input').value = '';
             renderApp();
-            showToast(`Build "${parsed.name}" importada correctamente`);
+            const overLimit = [parsed.regexStrict, parsed.regexBroad, parsed.regexStrictEs, parsed.regexBroadEs].find(r => r && r.length > 250);
+            showToast(overLimit
+                ? `Build "${parsed.name}" importada (⚠️ un regex supera 250 chars)`
+                : `Build "${parsed.name}" importada correctamente`);
         }
 
         // Plantilla demo mínima solo para verificar que el motor funciona
@@ -3059,6 +3167,13 @@ REGLAS ESTRICTAS (NO ROMPER):
                 regexBroad: '',
                 regexStrictEs: '"movimiento"',
                 regexBroadEs: '',
+                questRewards: {
+                    'a2-reliquias': '+1 Charm Slot',
+                    'a3-venom': '25% Stun Threshold',
+                    'a4-whaka': 'Deflection = 12% Evasion',
+                    'a4-prison': '+30% Life Flask Recovery',
+                    'a4-halls': '+5% Fire / Cold / Light Res'
+                },
                 criticalWarning: '<strong>ℹ️ MODO DEMO:</strong> Esta es una plantilla vacía de prueba. Borrala con la ✕ arriba cuando importes tu primera guía real.',
                 ascendancy: [
                     { order: '1°', name: 'Ascendencia 1', note: 'Trial 1' },
