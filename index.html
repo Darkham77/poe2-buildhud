@@ -668,8 +668,18 @@
             })[m]);
         }
 
+        function cleanUrlValue(raw) {
+            if (typeof raw !== 'string') return '';
+            let s = raw.trim();
+            if (!s) return '';
+            // Desenvuelve links en formato Markdown si Gemini/copiado los metió así: [https://...](https://...) -> https://...
+            const md = s.match(/^\[[^\]]*\]\((https?:\/\/[^)\s]+)\)$/i);
+            if (md) s = md[1].trim();
+            return s;
+        }
+
         function sanitizeUrl(raw) {
-            const s = String(raw || '').trim();
+            const s = cleanUrlValue(raw);
             if (!s) return '';
             try {
                 const u = new URL(s);
@@ -1721,7 +1731,8 @@
             const d = v && v.equipmentDetail;
             if (!d || typeof d !== 'object') return false;
             const hasArr = k => Array.isArray(d[k]) && d[k].some(x => String(x || '').trim());
-            const hasWs = d.weaponSets && (String(d.weaponSets.set1 || '').trim() || String(d.weaponSets.set2 || '').trim());
+            const ws = d.weaponSets;
+            const hasWs = ws && (String(ws.set1 || '').trim() || String(ws.set2 || '').trim() || String(ws.set3 || '').trim());
             return hasArr('uniques') || hasArr('runes') || hasArr('flasks') || hasArr('charms') || !!String(d.anoint || '').trim() || !!hasWs;
         }
         function openEquipDetailModal() {
@@ -1733,19 +1744,25 @@
             document.getElementById('equip-detail-title').textContent = `Detalle de Equipo — ${v.title}`;
 
             const blocks = [];
-            if (d.weaponSets && (String(d.weaponSets.set1 || '').trim() || String(d.weaponSets.set2 || '').trim())) {
-                blocks.push(`
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div class="p-3 rounded-xl bg-poe-cardInner border border-sky-500/30">
-                            <strong class="text-sky-300 uppercase text-[0.68rem] block mb-1">🔒 Weapon Set I</strong>
-                            <p class="text-slate-200 leading-snug">${sanitizeRichText(d.weaponSets.set1 || 'Sin especificar')}</p>
+            if (d.weaponSets && typeof d.weaponSets === 'object') {
+                const wsEntries = [
+                    { key: 'set1', label: '🔒 Weapon Set I', cls: 'text-sky-300', border: 'border-sky-500/30' },
+                    { key: 'set2', label: '🔒 Weapon Set II', cls: 'text-purple-300', border: 'border-purple-500/30' },
+                    { key: 'set3', label: '🔒 Weapon Set III', cls: 'text-amber-300', border: 'border-amber-500/30' }
+                ].filter(e => String(d.weaponSets[e.key] || '').trim());
+                if (wsEntries.length > 0) {
+                    const gridCls = wsEntries.length === 3 ? 'sm:grid-cols-3' : (wsEntries.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-1');
+                    blocks.push(`
+                        <div class="grid grid-cols-1 ${gridCls} gap-2.5">
+                            ${wsEntries.map(e => `
+                                <div class="p-3 rounded-xl bg-poe-cardInner border ${e.border}">
+                                    <strong class="${e.cls} uppercase text-[0.68rem] block mb-1">${e.label}</strong>
+                                    <p class="text-slate-200 leading-snug">${sanitizeRichText(d.weaponSets[e.key])}</p>
+                                </div>
+                            `).join('')}
                         </div>
-                        <div class="p-3 rounded-xl bg-poe-cardInner border border-purple-500/30">
-                            <strong class="text-purple-300 uppercase text-[0.68rem] block mb-1">🔒 Weapon Set II</strong>
-                            <p class="text-slate-200 leading-snug">${sanitizeRichText(d.weaponSets.set2 || 'Sin especificar')}</p>
-                        </div>
-                    </div>
-                `);
+                    `);
+                }
             }
             const addListBlock = (title, colorCls, items) => {
                 const clean = (Array.isArray(items) ? items : []).map(x => String(x || '').trim()).filter(Boolean);
@@ -3666,10 +3683,18 @@ REGLAS ESTRICTAS (NO ROMPER):
             if (!['sky', 'amber', 'emerald', 'violet', 'rose'].includes(data.theme)) data.theme = 'sky';
             if (!data.classBadge) data.classBadge = 'PoE 2 • 1.0';
             if (!data.author) data.author = 'Guía';
+            data.sourceUrl = cleanUrlValue(data.sourceUrl);
+            if (Array.isArray(data.links)) {
+                data.links.forEach(lk => {
+                    if (lk && typeof lk === 'object') lk.url = cleanUrlValue(lk.url);
+                });
+            }
             data.regexStrict = normalizePoeRegex(data.regexStrict);
             data.regexBroad = normalizePoeRegex(data.regexBroad);
             data.regexStrictEs = normalizePoeRegex(data.regexStrictEs);
             data.regexBroadEs = normalizePoeRegex(data.regexBroadEs);
+            if (data.regexBroad && data.regexBroad === data.regexStrict) data.regexBroad = '';
+            if (data.regexBroadEs && data.regexBroadEs === data.regexStrictEs) data.regexBroadEs = '';
             if (!Array.isArray(data.ascendancy) || data.ascendancy.length === 0) {
                 data.ascendancy = [{ order: '1°', name: 'Ver guía', note: 'Sin especificar' }];
             }
@@ -3685,8 +3710,11 @@ REGLAS ESTRICTAS (NO ROMPER):
                         prev.maxLevel = v.minLevel - 1;
                     }
                     if (!Array.isArray(v.supports)) v.supports = [];
+                    else v.supports.forEach(s => { if (s && typeof s === 'object' && s.icon) s.icon = cleanUrlValue(s.icon); });
                     if (!Array.isArray(v.gems) || v.gems.length === 0) {
                         v.gems = prev && Array.isArray(prev.gems) ? prev.gems : [{ id: v.id + '-g1', name: 'Ver guía', tag: 'Skill', color: 'sky', icon: '' }];
+                    } else {
+                        v.gems.forEach(g => { if (g && typeof g === 'object' && g.icon) g.icon = cleanUrlValue(g.icon); });
                     }
                     if (!Array.isArray(v.gear) || v.gear.length === 0) {
                         v.gear = prev && Array.isArray(prev.gear) ? prev.gear : [{ label: 'Equipo:', val: 'Mantener equipo de etapa anterior' }];
