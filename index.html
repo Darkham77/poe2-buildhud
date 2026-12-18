@@ -110,7 +110,7 @@
                         <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                     </button>
 
-                    <div id="bonus-popover" class="hidden fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto top-24 sm:top-full sm:mt-2 z-50 sm:w-[54rem] max-w-[95vw] bg-poe-card border-2 border-emerald-500/50 rounded-2xl p-4 shadow-2xl">
+                    <div id="bonus-popover" class="hidden fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto top-24 sm:top-full sm:mt-2 z-50 sm:w-[min(54rem,calc(100vw-2rem))] max-w-[95vw] bg-poe-card border-2 border-emerald-500/50 rounded-2xl p-4 shadow-2xl">
                         <div class="flex items-center justify-between border-b border-poe-border pb-2 mb-3">
                             <div>
                                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">Recompensas Permanentes — Pasá el mouse para ver el mapa oficial</h4>
@@ -219,6 +219,21 @@
                 <button type="button" onclick="openGuideModal('quests')" class="flex items-center gap-1 bg-poe-cardInner hover:bg-slate-800/90 border border-poe-gold/40 px-2.5 py-1.5 rounded-xl text-xs font-bold text-poe-gold transition cursor-pointer" title="Guía paso a paso de Misiones (Actos 1–4) y Tips para nuevos jugadores">
                     <span>🗺️ Misiones & Tips</span>
                 </button>
+
+                <!-- Botón Links Útiles de la Build (FilterBlade / Trade / Tree / Video) -->
+                <div class="relative hidden" id="links-popover-wrap">
+                    <button type="button" onclick="toggleLinksPopover(event)" id="btn-links-popover" class="flex items-center gap-1 bg-poe-cardInner hover:bg-slate-800/90 border border-sky-500/40 px-2.5 py-1.5 rounded-xl text-xs font-bold text-sky-300 transition cursor-pointer" title="Enlaces útiles extraídos de la guía (FilterBlade, PoE Trade, Passive Tree, Videos)">
+                        <span>🔗 Links</span>
+                        <span id="links-count-badge" class="text-[0.62rem] font-extrabold px-1 rounded bg-sky-500/20 text-sky-200">0</span>
+                    </button>
+                    <div id="links-popover" class="hidden fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto top-24 sm:top-full sm:mt-2 z-50 sm:w-[24rem] max-w-[95vw] bg-poe-card border-2 border-sky-500/50 rounded-2xl p-3.5 shadow-2xl">
+                        <div class="flex items-center justify-between border-b border-poe-border pb-2 mb-2.5">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-sky-300">🔗 Links Útiles de la Guía</h4>
+                            <button type="button" onclick="closeLinksPopover()" class="text-slate-400 hover:text-white px-2 py-0.5 rounded-lg bg-slate-800 text-xs font-bold cursor-pointer">✕</button>
+                        </div>
+                        <div id="links-popover-list" class="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1 text-xs"></div>
+                    </div>
+                </div>
                 </div>
             </div>
 
@@ -389,9 +404,14 @@
 
                 <div class="flex-1 bg-poe-card border border-poe-border rounded-2xl p-3 2xl:p-3.5 flex flex-col justify-between min-h-0 overflow-y-auto">
                     <div class="flex-1 flex flex-col min-h-0">
-                        <h2 class="text-xs font-extrabold uppercase tracking-wider text-white border-b border-poe-border pb-1 mb-1.5 flex items-center gap-1.5 shrink-0">
-                            <span>⚔️</span> Prioridad de Equipo & Jewels
-                        </h2>
+                        <div class="flex items-center justify-between border-b border-poe-border pb-1 mb-1.5 shrink-0 gap-2">
+                            <h2 class="text-xs font-extrabold uppercase tracking-wider text-white flex items-center gap-1.5 truncate">
+                                <span>⚔️</span> Prioridad de Equipo & Jewels
+                            </h2>
+                            <button type="button" id="btn-equip-detail" onclick="openEquipDetailModal()" class="hidden text-[0.62rem] font-extrabold px-2 py-0.5 rounded-lg bg-poe-gold/15 hover:bg-poe-gold/25 text-poe-gold border border-poe-gold/40 transition cursor-pointer shrink-0" title="Ver Uniques, Runas, Anoint, Flasks, Charms y Weapon Sets de esta etapa">
+                                🔍 Ver detalle
+                            </button>
+                        </div>
                         <div id="variant-gear-box" class="flex-1 flex flex-col justify-start gap-1.5 min-h-0 overflow-y-auto pr-1"></div>
                     </div>
 
@@ -533,6 +553,22 @@
     </div>
 
     <!-- ===================================================================== -->
+    <!-- MODAL DETALLE DE EQUIPO (UNIQUES, RUNAS, ANOINT, FLASKS, WEAPON SETS) -->
+    <!-- ===================================================================== -->
+    <div id="equip-detail-modal" class="hidden fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-poe-card border border-poe-gold/50 rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-3 border-b border-poe-border">
+                <div>
+                    <h3 id="equip-detail-title" class="text-sm font-black text-poe-gold uppercase tracking-wider">Detalle de Equipo</h3>
+                    <p class="text-xs text-slate-400">Uniques, Runas / Soul Cores, Anoint, Flasks, Charms y Weapon Sets de esta etapa.</p>
+                </div>
+                <button type="button" onclick="closeEquipDetailModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+            <div id="equip-detail-body" class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- MODAL CONFIRMAR ELIMINACIÓN                                           -->
     <!-- ===================================================================== -->
     <div id="delete-modal" class="hidden fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -630,6 +666,17 @@
             return String(str ?? '').replace(/[&<>"']/g, m => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             })[m]);
+        }
+
+        function sanitizeUrl(raw) {
+            const s = String(raw || '').trim();
+            if (!s) return '';
+            try {
+                const u = new URL(s);
+                return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+            } catch (_) {
+                return '';
+            }
         }
 
         // Permite únicamente etiquetas inline seguras de formato (strong, em, u, br, span)
@@ -815,6 +862,8 @@
             } else {
                 srcLink.classList.add('hidden');
             }
+
+            renderLinksPopover(build);
 
             // Regex buttons (ES / EN + Estricto / Amplio)
             const regexWrap = document.getElementById('regex-buttons');
@@ -1049,12 +1098,15 @@
             gemsTitleEl.innerHTML = `<span>💎</span> Skills`;
             gemsTitleEl.title = `Skills — ${v.title}`;
 
-            // Separa el Spirit del attrReq para mostrarlo en su propio pill dorado
+            // Spirit Budget explícito (v.spiritBudget) o extraído de attrReq como respaldo
             const rawAttr = String(v.attrReq || '—');
             const spiritMatch = rawAttr.match(/\(?\s*Spirit\s*([\d+–-]+)\s*\)?/i);
             const spiritEl = document.getElementById('variant-spirit-req');
-            if (spiritMatch) {
-                spiritEl.textContent = `✨ ${spiritMatch[1]} Spirit`;
+            const spiritVal = (typeof v.spiritBudget === 'number' && v.spiritBudget > 0)
+                ? String(v.spiritBudget)
+                : (spiritMatch ? spiritMatch[1] : '');
+            if (spiritVal) {
+                spiritEl.textContent = `✨ ${spiritVal} Spirit`;
                 spiritEl.classList.remove('hidden');
             } else {
                 spiritEl.classList.add('hidden');
@@ -1209,13 +1261,18 @@
                 </div>
             `).join('');
 
-            // Equipo (natural, sin estirar espacios vacíos)
+            // Equipo (natural, sin estirar espacios vacíos) + botón de detalle estructurado si existe
             document.getElementById('variant-gear-box').innerHTML = v.gear.map(item => `
                 <div class="shrink-0 flex flex-col px-2.5 py-1.5 2xl:py-2 rounded-xl bg-poe-cardInner border border-poe-border">
                     <strong class="${theme.heading} text-xs xl:text-[0.8rem] block mb-0.5">${escapeHtml(item.label)}</strong>
                     <span class="text-slate-200 text-xs xl:text-[0.76rem] leading-snug">${sanitizeRichText(item.val)}</span>
                 </div>
             `).join('');
+
+            const detailBtn = document.getElementById('btn-equip-detail');
+            if (detailBtn) {
+                detailBtn.classList.toggle('hidden', !hasEquipmentDetail(v));
+            }
         }
 
         // =====================================================================
@@ -1592,20 +1649,144 @@
         }
 
         // =====================================================================
-        // POPOVER DE JEFES
+        // =====================================================================
+        // POPOVER DE JEFES + LINKS ÚTILES + DETALLE DE EQUIPO
         // =====================================================================
         function toggleBonusPopover(e) {
             e.stopPropagation();
+            closeLinksPopover();
             document.getElementById('bonus-popover').classList.toggle('hidden');
         }
         function closeBonusPopover() {
             document.getElementById('bonus-popover').classList.add('hidden');
         }
+
+        function renderLinksPopover(build) {
+            const wrap = document.getElementById('links-popover-wrap');
+            const listEl = document.getElementById('links-popover-list');
+            const badgeEl = document.getElementById('links-count-badge');
+            if (!wrap || !listEl || !badgeEl) return;
+
+            const validLinks = (Array.isArray(build && build.links) ? build.links : [])
+                .map(lk => ({
+                    label: String(lk && lk.label || '').trim(),
+                    url: sanitizeUrl(lk && lk.url),
+                    category: String(lk && lk.category || 'other').toLowerCase()
+                }))
+                .filter(lk => lk.url);
+
+            if (validLinks.length === 0) {
+                wrap.classList.add('hidden');
+                closeLinksPopover();
+                return;
+            }
+            const catMeta = {
+                filter: { icon: '🧹', tag: 'Filter', cls: 'bg-amber-500/20 text-amber-300' },
+                trade: { icon: '💱', tag: 'Trade', cls: 'bg-emerald-500/20 text-emerald-300' },
+                tree: { icon: '🌳', tag: 'Tree', cls: 'bg-sky-500/20 text-sky-300' },
+                video: { icon: '🎥', tag: 'Video', cls: 'bg-rose-500/20 text-rose-300' },
+                guide: { icon: '📖', tag: 'Guía', cls: 'bg-purple-500/20 text-purple-300' },
+                other: { icon: '🔗', tag: 'Link', cls: 'bg-slate-700 text-slate-300' }
+            };
+            badgeEl.textContent = String(validLinks.length);
+            listEl.innerHTML = validLinks.map(lk => {
+                const m = catMeta[lk.category] || catMeta.other;
+                const host = (() => { try { return new URL(lk.url).hostname.replace(/^www\./, ''); } catch (_) { return ''; } })();
+                return `
+                    <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 p-2 rounded-xl bg-poe-cardInner hover:bg-slate-800 border border-poe-border transition">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="shrink-0">${m.icon}</span>
+                            <div class="min-w-0">
+                                <div class="font-bold text-white truncate">${escapeHtml(lk.label || host || 'Abrir enlace')}</div>
+                                <div class="text-[0.65rem] text-slate-400 truncate">${escapeHtml(host)}</div>
+                            </div>
+                        </div>
+                        <span class="text-[0.6rem] font-extrabold px-1.5 py-0.5 rounded shrink-0 ${m.cls}">${m.tag}</span>
+                    </a>
+                `;
+            }).join('');
+            wrap.classList.remove('hidden');
+        }
+        function toggleLinksPopover(e) {
+            e.stopPropagation();
+            closeBonusPopover();
+            document.getElementById('links-popover').classList.toggle('hidden');
+        }
+        function closeLinksPopover() {
+            const p = document.getElementById('links-popover');
+            if (p) p.classList.add('hidden');
+        }
+
+        function hasEquipmentDetail(v) {
+            const d = v && v.equipmentDetail;
+            if (!d || typeof d !== 'object') return false;
+            const hasArr = k => Array.isArray(d[k]) && d[k].some(x => String(x || '').trim());
+            const hasWs = d.weaponSets && (String(d.weaponSets.set1 || '').trim() || String(d.weaponSets.set2 || '').trim());
+            return hasArr('uniques') || hasArr('runes') || hasArr('flasks') || hasArr('charms') || !!String(d.anoint || '').trim() || !!hasWs;
+        }
+        function openEquipDetailModal() {
+            const build = getCurrentBuild();
+            const prog = getCurrentProgress();
+            if (!build || !prog) return;
+            const v = getActiveVariant(build, prog);
+            const d = (v && v.equipmentDetail) || {};
+            document.getElementById('equip-detail-title').textContent = `Detalle de Equipo — ${v.title}`;
+
+            const blocks = [];
+            if (d.weaponSets && (String(d.weaponSets.set1 || '').trim() || String(d.weaponSets.set2 || '').trim())) {
+                blocks.push(`
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div class="p-3 rounded-xl bg-poe-cardInner border border-sky-500/30">
+                            <strong class="text-sky-300 uppercase text-[0.68rem] block mb-1">🔒 Weapon Set I</strong>
+                            <p class="text-slate-200 leading-snug">${sanitizeRichText(d.weaponSets.set1 || 'Sin especificar')}</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-poe-cardInner border border-purple-500/30">
+                            <strong class="text-purple-300 uppercase text-[0.68rem] block mb-1">🔒 Weapon Set II</strong>
+                            <p class="text-slate-200 leading-snug">${sanitizeRichText(d.weaponSets.set2 || 'Sin especificar')}</p>
+                        </div>
+                    </div>
+                `);
+            }
+            const addListBlock = (title, colorCls, items) => {
+                const clean = (Array.isArray(items) ? items : []).map(x => String(x || '').trim()).filter(Boolean);
+                if (clean.length === 0) return;
+                blocks.push(`
+                    <div class="p-3 rounded-xl bg-poe-cardInner border border-poe-border">
+                        <strong class="${colorCls} uppercase text-[0.68rem] block mb-1.5">${title}</strong>
+                        <ul class="list-disc pl-4 space-y-1 text-slate-200">${clean.map(item => `<li>${sanitizeRichText(item)}</li>`).join('')}</ul>
+                    </div>
+                `);
+            };
+            addListBlock('🌟 Uniques clave', 'text-amber-300', d.uniques);
+            addListBlock('💠 Runas & Soul Cores', 'text-sky-300', d.runes);
+            if (String(d.anoint || '').trim()) {
+                blocks.push(`
+                    <div class="p-3 rounded-xl bg-poe-cardInner border border-poe-gold/40">
+                        <strong class="text-poe-gold uppercase text-[0.68rem] block mb-1">🧪 Anoint del Amuleto</strong>
+                        <p class="text-slate-200 leading-snug">${sanitizeRichText(d.anoint)}</p>
+                    </div>
+                `);
+            }
+            addListBlock('🧪 Flasks', 'text-emerald-300', d.flasks);
+            addListBlock('🧿 Charms', 'text-purple-300', d.charms);
+
+            document.getElementById('equip-detail-body').innerHTML = blocks.join('') || '<p class="text-slate-400">Sin detalles adicionales para esta etapa.</p>';
+            document.getElementById('equip-detail-modal').classList.remove('hidden');
+        }
+        function closeEquipDetailModal() {
+            document.getElementById('equip-detail-modal').classList.add('hidden');
+        }
+
         document.addEventListener('click', (e) => {
             const pop = document.getElementById('bonus-popover');
             const btn = document.getElementById('btn-bonus-popover');
             if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && !btn.contains(e.target)) {
                 pop.classList.add('hidden');
+            }
+            const lpop = document.getElementById('links-popover');
+            const lbtn = document.getElementById('btn-links-popover');
+            if (lpop && !lpop.classList.contains('hidden') && !lpop.contains(e.target) && (!lbtn || !lbtn.contains(e.target))) {
+                lpop.classList.add('hidden');
             }
         });
 
@@ -2864,8 +3045,55 @@
   const variantNames = initialDiscovery.tabs.map(t => t.name);
   const variantNameSet = new Set(variantNames);
 
+  const collectUsefulLinks = (root, predicate) => {
+    const seen = new Set();
+    const out = [];
+    const skipHostRe = /(^|\\.)(twitter|x|facebook|instagram|tiktok|linkedin|patreon|ko-fi|buymeacoffee|twitch\\.tv\\/directory)\\./i;
+    const skipPathRe = /\\/(login|signup|register|privacy|terms|cookies|pricing|about|careers|download|overlay|account|settings|notifications)(\\/|$|\\?)/i;
+    const usefulHintRe = /(filterblade|lootfilter|pathofexile\\.com\\/trade|poe2\\.trade|planner|passive|pobb\\.in|poe2db|craftofexile|youtube\\.com|youtu\\.be|twitch\\.tv|docs\\.google\\.com|pastebin|reddit\\.com|maxroll\\.gg)/i;
+    const usefulTextRe = /(filter|trade|search|buy|passive|tree|planner|pob|video|showcase|guide|anoint|regex|loot|build)/i;
+
+    for (const a of root.querySelectorAll('a[href]')) {
+      if (!isVisible(a) || (predicate && !predicate(a))) continue;
+      const rawHref = (a.getAttribute('href') || '').trim();
+      if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:')) continue;
+      let abs = '';
+      try { abs = new URL(rawHref, location.href).href; } catch (_) { continue; }
+      if (!/^https?:\\/\\//i.test(abs)) continue;
+      let u;
+      try { u = new URL(abs); } catch (_) { continue; }
+      if (skipHostRe.test(u.hostname) || skipPathRe.test(u.pathname)) continue;
+      // Ignorar links internos de la misma guia que solo cambian el tab de variante
+      if (u.origin === location.origin && u.pathname === location.pathname) continue;
+      // Ignorar links genericos de navegacion de mobalytics que no son planner/tree/wiki
+      if (/mobalytics\\.gg$/i.test(u.hostname) && !/\\/(planner|tree|passive|database|guides|tier-list|poe-2\\/builds\\/)/i.test(u.pathname)) continue;
+
+      const label = normSpace(a.innerText || a.textContent || a.getAttribute('aria-label') || a.getAttribute('title') || '');
+      if (!usefulHintRe.test(abs) && !usefulTextRe.test(label)) continue;
+      if (seen.has(abs)) continue;
+      seen.add(abs);
+
+      let category = 'other';
+      if (/filterblade|lootfilter|\\bfilter\\b/i.test(abs + ' ' + label)) category = 'filter';
+      else if (/pathofexile\\.com\\/trade|poe2\\.trade|\\btrade\\b/i.test(abs + ' ' + label)) category = 'trade';
+      else if (/planner|pobb\\.in|\\bpob\\b|passive\\s*tree|\\btree\\b/i.test(abs + ' ' + label)) category = 'tree';
+      else if (/youtube\\.com|youtu\\.be|twitch\\.tv/i.test(abs)) category = 'video';
+      else if (/poe2db|craftofexile|docs\\.google|maxroll|reddit/i.test(abs)) category = 'guide';
+
+      out.push({
+        label: (label && label.length <= 65 ? label : u.hostname.replace(/^www\\./, '')),
+        url: abs,
+        category
+      });
+      if (out.length >= 25) break;
+    }
+    return out;
+  };
+
   let generalHeaderCaptured = '';
   let generalIconsCaptured = [];
+  let generalLinksCaptured = [];
+  const generalLinkUrlSet = new Set();
   const knownSkillArtByNorm = new Map();
   const capturedVariants = [];
 
@@ -2890,6 +3118,13 @@
       for (const ic of generalIconsCaptured) {
         if (ic.url && !isSupportArtUrl(ic.url)) knownSkillArtByNorm.set(normKey(ic.label), ic.url);
       }
+    }
+    if (generalLinksCaptured.length === 0 && bounds.startAnchor) {
+      generalLinksCaptured = collectUsefulLinks(
+        bounds.root,
+        el => isNodeBeforeAnchor(el, bounds.root, bounds.startAnchor)
+      );
+      for (const lk of generalLinksCaptured) generalLinkUrlSet.add(lk.url);
     }
 
     const skillData = await extractSkillGemsAndRowIcons(
@@ -2932,6 +3167,11 @@
       artLookup
     );
 
+    const variantLinks = collectUsefulLinks(
+      bounds.root,
+      el => isNodeInRange(el, bounds.root, bounds.startAnchor, bounds.variantIconEndAnchor)
+    ).filter(lk => !generalLinkUrlSet.has(lk.url));
+
     capturedVariants.push({
       index,
       name,
@@ -2942,7 +3182,8 @@
       bodyText: cleanBody,
       questRewardsText: split.questRewardsText,
       changelogText: split.changelogText,
-      iconsReport
+      iconsReport,
+      links: variantLinks
     });
   };
 
@@ -2993,7 +3234,7 @@
   out.push('VARIANTES_DETECTADAS: ' + (variantNames.length > 0 ? variantNames.join(' | ') : 'Unica'));
   out.push('====================================================');
 
-  if (generalHeaderCaptured || sharedQuest.shared || sharedChangelog.shared || generalIconsCaptured.length > 0) {
+  if (generalHeaderCaptured || sharedQuest.shared || sharedChangelog.shared || generalIconsCaptured.length > 0 || generalLinksCaptured.length > 0) {
     out.push('');
     out.push('================ INFO_GENERAL_GUIA (CAPTURADA UNA SOLA VEZ) ================');
     if (generalHeaderCaptured) out.push(generalHeaderCaptured);
@@ -3002,6 +3243,11 @@
       out.push('--- SECCIONES_COMUNES_PIE (CAPTURADAS UNA SOLA VEZ) ---');
       if (sharedQuest.shared) out.push(sharedQuest.value);
       if (sharedChangelog.shared) out.push(sharedChangelog.value);
+    }
+    if (generalLinksCaptured.length > 0) {
+      out.push('');
+      out.push('--- LINKS_UTILES_GUIA ---');
+      for (const lk of generalLinksCaptured) out.push(\`[\${lk.category}] \${lk.label} => \${lk.url}\`);
     }
     if (generalIconsCaptured.length > 0) {
       out.push('');
@@ -3021,6 +3267,11 @@
     out.push('RANGO_NIVEL_GUIA: ' + v.levelRange);
     out.push(\`>>> INICIO_CONTENIDO_PROPIO_VARIANTE (\${v.name}) <<<\`);
     out.push(...formatSkillGemsBlock(v.skillData));
+    if (v.links && v.links.length > 0) {
+      out.push('--- LINKS_UTILES_VARIANTE ---');
+      for (const lk of v.links) out.push(\`[\${lk.category}] \${lk.label} => \${lk.url}\`);
+      out.push('--- FIN_LINKS_UTILES_VARIANTE ---');
+    }
     out.push('--- RESTO_CONTENIDO_VARIANTE ---');
     if (dedupedBody) out.push(dedupedBody);
     if (!sharedQuest.shared && v.questRewardsText) out.push('\\n' + v.questRewardsText);
@@ -3085,10 +3336,11 @@
         // MODAL IMPORTAR + PROMPT MAESTRO PARA GEMINI
         // =====================================================================
         const MASTER_PROMPT = `Actuá como un experto en Path of Exile 2 y extractor de datos estructurados.
-Te voy a pasar el archivo completo extraído de una guía de Mobalytics (mobalytics-build-completa.txt, con INFO_GENERAL_GUIA y cada VARIANTE separada en SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, RESTO_CONTENIDO_VARIANTE e ICONOS_DETECTADOS).
+Te voy a pasar el archivo completo extraído de una guía de Mobalytics (mobalytics-build-completa.txt, con INFO_GENERAL_GUIA y cada VARIANTE separada en SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, LINKS_UTILES, RESTO_CONTENIDO_VARIANTE e ICONOS_DETECTADOS).
 
 REGLAS ESTRICTAS (NO ROMPER):
-1. Leé TODAS las variantes / tabs incluidas en el archivo (en orden progresivo desde Level 1 hasta Endgame), revisando SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Quest Rewards (elecciones permanentes de campaña), Regex de vendedor y Ascendencia.
+1. Leé TODAS las variantes / tabs incluidas en el archivo (en orden progresivo desde Level 1 hasta Endgame), revisando SKILL_GEMS_CONFIGURADAS, GEM_PRIORITY, PRIORIDAD_SUBIDA_SKILLS, LINKS_UTILES_GUIA / LINKS_UTILES_VARIANTE, Notas del autor, Rotaciones Clear/Boss, Prioridad de Equipo, Quest Rewards (elecciones permanentes de campaña), Regex de vendedor y Ascendencia.
+   - Links útiles ("links"): si en LINKS_UTILES_GUIA o LINKS_UTILES_VARIANTE hay URLs reales de Loot Filter (FilterBlade), búsquedas de PoE Trade, Passive Tree / Planner, videos o guías complementarias, incluilas copiando la URL EXACTA (sin inventar URLs) y usando "category": "filter" | "trade" | "tree" | "video" | "guide" | "other". Si no hay links útiles, dejá "links": [].
    - Quest Rewards ("questRewards"): si en SECCIONES_COMUNES_PIE (o en la guía) figuran elecciones recomendadas de campaña para Valley of the Titans ("a2-reliquias"), The Venom Crypts ("a3-venom"), Whakapanu Island / Great White One ("a4-whaka"), Abandoned Prison / Goddess of Justice ("a4-prison") o Halls of the Dead ("a4-halls"), completá cada clave con un resumen corto y claro (ej. "25% Stun Threshold", "+5% Fire/Cold/Light Res", "Deflection = 12% Evasion"). Si alguna no figura en la guía, dejala vacía "".
    - Regex de vendedor (PoE 2 — Inglés y Español):
      * Solo completá los campos de regex si la guía original incluye un regex de vendedor (ej. en FAQ, Overview o Vendor Regex). Si la guía NO trae regex de vendedor, dejá los 4 campos vacíos ("").
@@ -3120,6 +3372,8 @@ REGLAS ESTRICTAS (NO ROMPER):
    - Ningún "icon" use BlankGem ni URL prestada de otra variante, y todos los "id" de gems/supports sean únicos.
    - Si hay regex EN/ES, los bloques con espacios lleven comillas dobles, ningún campo exceda 250 caracteres y no quede un bloque "!..." suelto sin inclusiones.
    - Si la guía trae elecciones permanentes de campaña, "questRewards" use solo las 5 claves válidas (a2-reliquias, a3-venom, a4-whaka, a4-prison, a4-halls).
+   - "links" contenga únicamente URLs reales presentes en el .txt (nunca inventadas) y "spiritBudget" sea número entero (desde SPIRIT_BUDGET) o null.
+   - "equipmentDetail" (opcional) incluya solo datos reales mencionados en ESA variante (uniques, runas/soul cores, anoint, flasks, charms, weaponSets), dejando vacíos los campos que la guía no mencione.
 9. Devolvé ÚNICAMENTE un bloque JSON válido (sin texto antes ni después) con EXACTAMENTE esta estructura:
 
 {
@@ -3134,6 +3388,9 @@ REGLAS ESTRICTAS (NO ROMPER):
   "regexBroad": "\\"stat1_en|stat2_en\\" (inglés, solo inclusiones con comillas dobles, nunca solo !exclusiones, o vacío)",
   "regexStrictEs": "\\"!(excl_es)\\" \\"stat1_es|stat2_es\\" (español adaptado a PoE 2 con '.' en tildes, o vacío si la guía no trae regex)",
   "regexBroadEs": "\\"stat1_es|stat2_es\\" (español, solo inclusiones con comillas dobles, o vacío)",
+  "links": [
+    { "label": "Loot Filter (FilterBlade)", "url": "https://...", "category": "filter" }
+  ],
   "questRewards": {
     "a2-reliquias": "Elección de Valley of the Titans (ej: +1 Charm Slot / 30% Charm Duration, o vacío)",
     "a3-venom": "Elección de The Venom Crypts (ej: 25% Stun Threshold / Ailment / Mana Regen, o vacío)",
@@ -3165,7 +3422,8 @@ REGLAS ESTRICTAS (NO ROMPER):
       "title": "Acto 1 (Lvl 1–15)",
       "minLevel": 1,
       "maxLevel": 15,
-      "attrReq": "Str 10 • Dex 25 • Int 10 (Spirit 30)",
+      "attrReq": "Str 10 • Dex 25 • Int 10",
+      "spiritBudget": 30,
       "weapon": "Arma objetivo de esta etapa",
       "gemPriority": "⬆️ <strong>Subir / Links:</strong> Skill A > Skill B (o vacío si la guía no indica).",
       "clearRotation": "<span class='text-sky-300'>Skill 1</span> → <span class='text-emerald-300'>Skill 2</span>",
@@ -3181,7 +3439,15 @@ REGLAS ESTRICTAS (NO ROMPER):
       ],
       "gear": [
         { "label": "Arma / Pieza:", "val": "<strong>Stat #1</strong> > Stat #2" }
-      ]
+      ],
+      "equipmentDetail": {
+        "uniques": ["Nombre Unique (por qué sirve, o vacío)"],
+        "runes": ["Nombre Runa / Soul Core (dónde va)"],
+        "anoint": "Distilled X + Y + Z (Notable)",
+        "flasks": ["Tipo / mod clave"],
+        "charms": ["Charm clave"],
+        "weaponSets": { "set1": "Arma / skills Set I", "set2": "Arma / skills Set II" }
+      }
     }
   ]
 }`;
