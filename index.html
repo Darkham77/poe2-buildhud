@@ -256,8 +256,8 @@
                 <button type="button" id="btn-export-json" onclick="downloadCurrentBuild()" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="Guardar build actual como .json">
                     💾 Guardar
                 </button>
-                <button type="button" id="btn-export-pack" onclick="downloadAllBuildsPack()" class="hidden bg-slate-800 hover:bg-slate-700 text-poe-gold border border-slate-700 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="Exportar TODAS tus builds en un solo archivo .json para compartir con amigos">
-                    📦 Pack
+                <button type="button" id="btn-export-pack" onclick="downloadAllBuildsPack()" class="hidden bg-slate-800 hover:bg-slate-700 text-poe-gold border border-slate-700 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="Descargar Backup completo (todas tus builds + progreso de niveles, gemas y jefes)">
+                    📦 Backup
                 </button>
                 <button type="button" id="btn-reset-progress" onclick="resetProgress()" class="hidden bg-slate-800/80 hover:bg-red-950/60 text-slate-400 hover:text-red-300 border border-slate-700 hover:border-red-800 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer" title="Reiniciar Nivel, Gemas y Jefes de esta build">
                     Reset
@@ -447,17 +447,18 @@
                 <!-- Paso 3: Pegar JSON o Cargar Archivo -->
                 <div class="space-y-2">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <label for="json-input" class="font-extrabold text-emerald-300 uppercase">Paso 3 — Pegar JSON o cargar archivo .json</label>
+                        <label for="json-input" class="font-extrabold text-emerald-300 uppercase">Paso 3 — Pegar JSON o cargar archivo / Backup</label>
                         <div class="flex items-center gap-2">
-                            <label class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold cursor-pointer">
-                                📂 Abrir .json
+                            <label class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold cursor-pointer" title="Abrir una build .json o restaurar un poe2-hud-backup.json">
+                                📂 Abrir .json / Backup
                                 <input type="file" id="json-file-input" accept=".json,application/json" onchange="loadBuildFile(event)" class="hidden">
                             </label>
-                            <button type="button" onclick="document.getElementById('json-input').value=''" class="text-slate-400 hover:text-white underline cursor-pointer">Limpiar</button>
+                            <button type="button" onclick="clearImportTextarea()" class="text-slate-400 hover:text-white underline cursor-pointer">Limpiar</button>
                         </div>
                     </div>
-                    <textarea id="json-input" rows="8" placeholder='Pegá acá el bloque JSON { "id": "...", "name": "...", "variants": [...] }' class="w-full bg-poe-cardInner border border-poe-border focus:border-emerald-500 rounded-xl p-3 text-slate-200 font-mono text-[0.72rem] focus:outline-none"></textarea>
+                    <textarea id="json-input" rows="8" oninput="scheduleImportDiagnostics()" placeholder='Pegá acá el bloque JSON { "id": "...", "name": "...", "variants": [...] }' class="w-full bg-poe-cardInner border border-poe-border focus:border-emerald-500 rounded-xl p-3 text-slate-200 font-mono text-[0.72rem] focus:outline-none"></textarea>
                     <div id="json-error-box" class="hidden p-3 rounded-xl bg-red-950/60 border border-red-500/50 text-red-200 font-semibold"></div>
+                    <div id="json-diag-box" class="hidden p-3 rounded-xl border font-semibold space-y-2"></div>
                 </div>
             </div>
 
@@ -1432,13 +1433,21 @@
         function downloadAllBuildsPack() {
             const list = Object.values(appState.builds);
             if (list.length === 0) return;
-            const blob = new Blob([JSON.stringify({ packVersion: 1, builds: list }, null, 2)], { type: 'application/json;charset=utf-8' });
+            const payload = {
+                packVersion: 2,
+                exportedAt: new Date().toISOString(),
+                activeBuildId: appState.activeBuildId || '',
+                regexLang: appState.regexLang === 'en' ? 'en' : 'es',
+                builds: list,
+                progress: appState.progress || {}
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = 'poe2-builds-pack.json';
+            a.download = 'poe2-hud-backup.json';
             a.click();
             URL.revokeObjectURL(a.href);
-            showToast(`Pack con ${list.length} build(s) descargado`);
+            showToast(`Backup guardado: ${list.length} build(s) + progreso`);
         }
 
         function loadBuildFile(event) {
@@ -1451,25 +1460,47 @@
                     const obj = JSON.parse(rawText);
                     if (obj && Array.isArray(obj.builds) && obj.builds.length > 0) {
                         let count = 0;
+                        let restoredProgress = 0;
+                        const importedProgress = obj.progress && typeof obj.progress === 'object' ? obj.progress : null;
                         obj.builds.forEach(item => {
                             const norm = normalizeBuildJSON(item);
                             if (validateBuildJSON(norm).length === 0) {
                                 appState.builds[norm.id] = norm;
+                                if (importedProgress && importedProgress[norm.id] && typeof importedProgress[norm.id] === 'object') {
+                                    const p = importedProgress[norm.id];
+                                    appState.progress[norm.id] = {
+                                        level: Math.max(1, Math.min(100, Number(p.level) || 1)),
+                                        variantId: p.variantId || norm.variants[0]?.id || '',
+                                        gems: p.gems && typeof p.gems === 'object' ? p.gems : {},
+                                        supports: p.supports && typeof p.supports === 'object' ? p.supports : {},
+                                        bonuses: p.bonuses && typeof p.bonuses === 'object' ? p.bonuses : {}
+                                    };
+                                    restoredProgress++;
+                                }
                                 if (!appState.activeBuildId) appState.activeBuildId = norm.id;
                                 count++;
                             }
                         });
                         if (count > 0) {
+                            if (obj.activeBuildId && appState.builds[obj.activeBuildId]) {
+                                appState.activeBuildId = obj.activeBuildId;
+                            }
+                            if (obj.regexLang === 'es' || obj.regexLang === 'en') {
+                                appState.regexLang = obj.regexLang;
+                            }
                             saveAppState();
                             closeImportModal();
                             renderApp();
-                            showToast(`Pack importado: ${count} build(s) cargadas`);
+                            showToast(restoredProgress > 0
+                                ? `Backup restaurado: ${count} build(s) + progreso`
+                                : `Pack importado: ${count} build(s) cargadas`);
                             event.target.value = '';
                             return;
                         }
                     }
                 } catch (_) {}
                 document.getElementById('json-input').value = rawText;
+                runImportDiagnostics();
                 event.target.value = '';
             };
             reader.readAsText(file, 'utf-8');
@@ -1759,17 +1790,10 @@
     return m ? isValidIconUrl(m[1]) : '';
   };
 
-  const preloadVariantImages = async (root, startAnchor, endAnchor, skillGemsRoot) => {
-    const targets = [];
-    if (skillGemsRoot) {
-      targets.push(skillGemsRoot);
-      const rows = [...skillGemsRoot.querySelectorAll('img')].filter(isVisibleForMedia);
-      for (let i = 0; i < rows.length; i += 8) targets.push(rows[i]);
-    }
-    const variantImgs = [...root.querySelectorAll('img')].filter(
-      img => isVisibleForMedia(img) && isNodeInRange(img, root, startAnchor, endAnchor)
-    );
-    for (const img of variantImgs) {
+  const waitForImagesIn = async (container, filterFn, timeoutMs = 1400) => {
+    if (!container) return;
+    const imgs = [...container.querySelectorAll('img')].filter(img => isVisibleForMedia(img) && (!filterFn || filterFn(img)));
+    for (const img of imgs) {
       if (img.loading === 'lazy') {
         try { img.loading = 'eager'; } catch (_) {}
       }
@@ -1777,32 +1801,43 @@
         try { img.src = img.dataset.src || img.dataset.lazySrc; } catch (_) {}
       }
     }
-    for (let i = 0; i < variantImgs.length; i += 14) targets.push(variantImgs[i]);
+    const pending = imgs.filter(img => img.src && (!img.complete || img.naturalWidth === 0));
+    if (pending.length === 0) return;
+    await Promise.race([
+      Promise.all(pending.map(img => new Promise(resolve => {
+        if (img.complete && img.naturalWidth > 0) return resolve();
+        const done = () => {
+          img.removeEventListener('load', done);
+          img.removeEventListener('error', done);
+          resolve();
+        };
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+      }))),
+      sleep(timeoutMs)
+    ]);
+  };
 
-    const uniqueTargets = [...new Set(targets)].slice(0, 8);
+  const preloadVariantImages = async (root, startAnchor, endAnchor, skillGemsRoot) => {
+    const targets = [];
+    if (skillGemsRoot) {
+      targets.push(skillGemsRoot);
+      const sgImgs = [...skillGemsRoot.querySelectorAll('img')].filter(isVisibleForMedia);
+      for (let i = 0; i < sgImgs.length; i += 4) targets.push(sgImgs[i]);
+      if (sgImgs.length > 0) targets.push(sgImgs[sgImgs.length - 1]);
+    }
+    const inRange = img => isNodeInRange(img, root, startAnchor, endAnchor);
+    const variantImgs = [...root.querySelectorAll('img')].filter(img => isVisibleForMedia(img) && inRange(img));
+    for (let i = 0; i < variantImgs.length; i += 12) targets.push(variantImgs[i]);
+
+    const uniqueTargets = [...new Set(targets)].slice(0, 14);
     for (const t of uniqueTargets) {
       try { t.scrollIntoView({ block: 'center' }); } catch (_) {}
-      await sleep(90);
+      await sleep(80);
     }
 
-    const pending = [...root.querySelectorAll('img')].filter(
-      img => isVisibleForMedia(img) && isNodeInRange(img, root, startAnchor, endAnchor) && img.src && (!img.complete || img.naturalWidth === 0)
-    );
-    if (pending.length > 0) {
-      await Promise.race([
-        Promise.all(pending.map(img => new Promise(resolve => {
-          if (img.complete && img.naturalWidth > 0) return resolve();
-          const done = () => {
-            img.removeEventListener('load', done);
-            img.removeEventListener('error', done);
-            resolve();
-          };
-          img.addEventListener('load', done, { once: true });
-          img.addEventListener('error', done, { once: true });
-        }))),
-        sleep(1100)
-      ]);
-    }
+    if (skillGemsRoot) await waitForImagesIn(skillGemsRoot, null, 1400);
+    await waitForImagesIn(root, inRange, 1200);
   };
 
   const isGenericLabel = label => {
@@ -2225,7 +2260,7 @@
     return { capacity, spiritBudget, skills, gemPriorityClean, gemPriorityItems, gemPriorityRaw };
   };
 
-  const resolveGemPriorityTargets = (gemPriorityRoot, parsed, strictGemIcons) => {
+  const resolveGemPriorityTargets = (gemPriorityRoot, parsed, strictGemIcons, extraArtLookup) => {
     const items = parsed.gemPriorityItems || [];
     if (items.length === 0) return items;
 
@@ -2244,15 +2279,22 @@
       }
     }
 
-    // Mapa inverso asset-path -> skill activa (solo si el asset identifica univocamente 1 skill)
+    // Mapa inverso asset-path -> skill activa (strictGemIcons + íconos de texto/guía SOLO para reconocer el mini-ícono de GEM_PRIORITY)
     const artOwners = new Map();
-    for (const sk of parsed.skills) {
-      const url = strictGemIcons.get(sk.name);
-      if (!url || isSupportArtUrl(url)) continue;
+    const registerSkillArt = (skillName, url) => {
+      if (!skillName || !url || isSupportArtUrl(url)) return;
       const art = canonicalArtPath(url);
-      if (!art) continue;
+      if (!art) return;
       if (!artOwners.has(art)) artOwners.set(art, new Set());
-      artOwners.get(art).add(sk.name);
+      artOwners.get(art).add(skillName);
+    };
+    for (const sk of parsed.skills) {
+      if (!sk.name) continue;
+      registerSkillArt(sk.name, strictGemIcons.get(sk.name));
+      if (extraArtLookup) {
+        const extraUrl = extraArtLookup.get(normKey(sk.name));
+        if (extraUrl) registerSkillArt(sk.name, extraUrl);
+      }
     }
     const uniqueSkillByArt = new Map();
     for (const [art, set] of artOwners.entries()) {
@@ -2342,6 +2384,30 @@
       item.targetSkill = detected;
     }
 
+    // Senal 4: Descarte determinista (si una support aparece N veces en N skills y ya se resolvieron N-1, el ultimo es univoco)
+    let changed = true;
+    while (changed) {
+      changed = false;
+      const bySup = new Map();
+      for (const item of items) {
+        const k = normKey(item.name);
+        if (!bySup.has(k)) bySup.set(k, []);
+        bySup.get(k).push(item);
+      }
+      for (const [k, group] of bySup.entries()) {
+        const possibleOwners = ownersBySupport.get(k) || [];
+        if (possibleOwners.length === 0 || group.length !== possibleOwners.length) continue;
+        const unresolved = group.filter(x => !x.targetSkill);
+        if (unresolved.length !== 1) continue;
+        const assigned = new Set(group.map(x => x.targetSkill).filter(Boolean));
+        const remaining = possibleOwners.filter(o => !assigned.has(o));
+        if (remaining.length === 1) {
+          unresolved[0].targetSkill = remaining[0];
+          changed = true;
+        }
+      }
+    }
+
     return items;
   };
 
@@ -2410,148 +2476,169 @@
 
       const inGemPriority = el => gemPriorityRoot && (gemPriorityRoot === el || gemPriorityRoot.contains(el));
 
-      const leafNodes = [...skillGemsRoot.querySelectorAll('*')].filter(el =>
-        isVisible(el) && !inGemPriority(el) && el.children.length === 0
-      );
+      const runSkillGemIconScan = () => {
+        const leafNodes = [...skillGemsRoot.querySelectorAll('*')].filter(el =>
+          isVisible(el) && !inGemPriority(el) && el.children.length === 0
+        );
 
-      const findRowForSkill = (sk, prevSk, nextSk) => {
-        // Priorizar ancla por nombre exacto de la skill (mas robusto que el digito) y luego por indice
-        const anchors = [
-          ...leafNodes.filter(el => sk.name && normKey(el.textContent) === normKey(sk.name)),
-          ...leafNodes.filter(el => normSpace(el.textContent) === String(sk.index))
-        ];
-        for (const leaf of anchors) {
-          let cur = leaf.parentElement;
-          let candidate = null;
-          for (let d = 0; d < 8 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
-            if (inGemPriority(cur)) break;
-            const txt = cur.innerText || '';
-            if (/Collapse Skills|Expand Skills|Gem Priority/.test(txt)) break;
-            const hasNext = nextSk && nextSk.name && txt.includes(nextSk.name) && new RegExp('(^|\\\\n)' + nextSk.index + '(\\\\n|\\\\s)').test(txt);
-            const hasPrev = prevSk && prevSk.name && txt.includes(prevSk.name) && new RegExp('(^|\\\\n)' + prevSk.index + '(\\\\n|\\\\s)').test(txt);
-            if (hasNext || hasPrev) break;
-            if (sk.name && txt.includes(sk.name)) candidate = cur;
-          }
-          if (candidate) return candidate;
-        }
-        return null;
-      };
-
-      for (let idx = 0; idx < parsed.skills.length; idx++) {
-        const sk = parsed.skills[idx];
-        const rowEl = findRowForSkill(sk, parsed.skills[idx - 1], parsed.skills[idx + 1]);
-        if (!rowEl) continue;
-
-        const rowVisuals = [];
-        const seenNodes = new Set();
-        for (const el of rowEl.querySelectorAll('img, div, span')) {
-          if (!isVisibleForMedia(el) || seenNodes.has(el)) continue;
-          if (el.tagName !== 'IMG' && el.querySelector('img')) continue;
-          const url = extractUrlFromEl(el);
-          if (!url) continue;
-          seenNodes.add(el);
-          rowVisuals.push({
-            el,
-            url,
-            alt: el.tagName === 'IMG' ? normSpace(el.getAttribute('alt') || el.alt || '') : '',
-            used: false
-          });
-        }
-
-        for (const sup of sk.supports) {
-          const supSlug = slugify(sup);
-          const supNorm = normKey(sup);
-          let match = rowVisuals.find(v => !v.used && v.alt && (normKey(v.alt) === supNorm || slugify(v.alt) === supSlug));
-          if (!match) {
-            match = rowVisuals.find(v => {
-              if (v.used) return false;
-              let c = v.el.parentElement;
-              for (let d = 0; d < 4 && c && c !== rowEl; d++, c = c.parentElement) {
-                if (normKey(c.innerText || c.textContent) === supNorm) return true;
-              }
-              return false;
-            });
-          }
-          if (match) {
-            match.used = true;
-            if (!strictGemIcons.has(sup)) strictGemIcons.set(sup, match.url);
-          }
-        }
-
-        if (sk.name && !strictGemIcons.has(sk.name)) {
-          const skSlug = slugify(sk.name);
-          const skNorm = normKey(sk.name);
-          let match = rowVisuals.find(v => !v.used && v.alt && (normKey(v.alt) === skNorm || slugify(v.alt) === skSlug));
-          if (!match) {
-            match = rowVisuals.find(v => {
-              if (v.used || isSupportArtUrl(v.url)) return false;
-              let c = v.el.parentElement;
-              for (let d = 0; d < 4 && c && c !== rowEl; d++, c = c.parentElement) {
-                const t = normSpace(c.innerText || c.textContent);
-                if (t && t.includes(sk.name) && !sk.supports.some(sp => t.includes(sp))) return true;
-              }
-              return false;
-            });
-          }
-          if (!match) {
-            match = rowVisuals.find(v => !v.used && !isSupportArtUrl(v.url) && /\\/Art\\/|\\/Gems\\/|\\/SkillIcons\\/|\\/poe-2\\/images\\/game\\//i.test(v.url));
-          }
-          if (match) {
-            match.used = true;
-            strictGemIcons.set(sk.name, match.url);
-          }
-        }
-      }
-
-      // Pasada directa por nodo de texto dentro de skillGemsRoot (rescata supports/skills cuyo alt no coincida con slug)
-      const rescueByTextAnchor = (name, expectSupport) => {
-        if (!name || strictGemIcons.has(name)) return;
-        const targetNorm = normKey(name);
-        const textNodes = leafNodes.filter(el => normKey(el.textContent) === targetNorm);
-        for (const node of textNodes) {
-          let cur = node.parentElement;
-          for (let d = 0; d < 4 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
-            if (inGemPriority(cur)) break;
-            const imgs = [...cur.querySelectorAll('img')].filter(isVisibleForMedia);
-            const validUrls = imgs.map(im => extractUrlFromEl(im)).filter(u => u && (expectSupport ? isSupportArtUrl(u) : !isSupportArtUrl(u)));
-            if (validUrls.length === 1) {
-              strictGemIcons.set(name, validUrls[0]);
-              return;
+        const findRowForSkill = (sk, prevSk, nextSk) => {
+          const anchors = [
+            ...leafNodes.filter(el => sk.name && normKey(el.textContent) === normKey(sk.name)),
+            ...leafNodes.filter(el => normSpace(el.textContent) === String(sk.index))
+          ];
+          for (const leaf of anchors) {
+            let cur = leaf.parentElement;
+            let candidate = null;
+            for (let d = 0; d < 8 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
+              if (inGemPriority(cur)) break;
+              const txt = cur.innerText || '';
+              if (/Collapse Skills|Expand Skills|Gem Priority/.test(txt)) break;
+              const hasNext = nextSk && nextSk.name && txt.includes(nextSk.name) && new RegExp('(^|\\\\n)' + nextSk.index + '(\\\\n|\\\\s)').test(txt);
+              const hasPrev = prevSk && prevSk.name && txt.includes(prevSk.name) && new RegExp('(^|\\\\n)' + prevSk.index + '(\\\\n|\\\\s)').test(txt);
+              if (hasNext || hasPrev) break;
+              if (sk.name && txt.includes(sk.name)) candidate = cur;
             }
-            if (imgs.length > 2) break;
+            if (candidate) return candidate;
+          }
+          return null;
+        };
+
+        for (let idx = 0; idx < parsed.skills.length; idx++) {
+          const sk = parsed.skills[idx];
+          const rowEl = findRowForSkill(sk, parsed.skills[idx - 1], parsed.skills[idx + 1]);
+          if (!rowEl) continue;
+
+          const rowVisuals = [];
+          const seenNodes = new Set();
+          for (const el of rowEl.querySelectorAll('img, div, span')) {
+            if (!isVisibleForMedia(el) || seenNodes.has(el)) continue;
+            if (el.tagName !== 'IMG' && el.querySelector('img')) continue;
+            const url = extractUrlFromEl(el);
+            if (!url) continue;
+            seenNodes.add(el);
+            rowVisuals.push({
+              el,
+              url,
+              alt: el.tagName === 'IMG' ? normSpace(el.getAttribute('alt') || el.alt || '') : '',
+              used: false
+            });
+          }
+
+          for (const sup of sk.supports) {
+            const supSlug = slugify(sup);
+            const supNorm = normKey(sup);
+            let match = rowVisuals.find(v => !v.used && v.alt && (normKey(v.alt) === supNorm || slugify(v.alt) === supSlug));
+            if (!match) {
+              match = rowVisuals.find(v => {
+                if (v.used) return false;
+                let c = v.el.parentElement;
+                for (let d = 0; d < 4 && c && c !== rowEl; d++, c = c.parentElement) {
+                  if (normKey(c.innerText || c.textContent) === supNorm) return true;
+                }
+                return false;
+              });
+            }
+            if (match) {
+              match.used = true;
+              if (!strictGemIcons.has(sup)) strictGemIcons.set(sup, match.url);
+            }
+          }
+
+          if (sk.name && !strictGemIcons.has(sk.name)) {
+            const skSlug = slugify(sk.name);
+            const skNorm = normKey(sk.name);
+            let match = rowVisuals.find(v => !v.used && v.alt && (normKey(v.alt) === skNorm || slugify(v.alt) === skSlug));
+            if (!match) {
+              match = rowVisuals.find(v => {
+                if (v.used || isSupportArtUrl(v.url)) return false;
+                let c = v.el.parentElement;
+                for (let d = 0; d < 4 && c && c !== rowEl; d++, c = c.parentElement) {
+                  const t = normSpace(c.innerText || c.textContent);
+                  if (t && t.includes(sk.name) && !sk.supports.some(sp => t.includes(sp))) return true;
+                }
+                return false;
+              });
+            }
+            if (!match) {
+              match = rowVisuals.find(v => !v.used && !isSupportArtUrl(v.url) && /\\/Art\\/|\\/Gems\\/|\\/SkillIcons\\/|\\/poe-2\\/images\\/game\\//i.test(v.url));
+            }
+            if (match) {
+              match.used = true;
+              strictGemIcons.set(sk.name, match.url);
+            }
           }
         }
-      };
 
-      for (const sk of parsed.skills) {
-        rescueByTextAnchor(sk.name, false);
-        for (const sup of sk.supports) rescueByTextAnchor(sup, true);
-      }
+        const rescueByTextAnchor = (name, expectSupport) => {
+          if (!name || strictGemIcons.has(name)) return;
+          const targetNorm = normKey(name);
+          const textNodes = leafNodes.filter(el => normKey(el.textContent) === targetNorm);
+          for (const node of textNodes) {
+            let cur = node.parentElement;
+            for (let d = 0; d < 4 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
+              if (inGemPriority(cur)) break;
+              const imgs = [...cur.querySelectorAll('img')].filter(isVisibleForMedia);
+              const validUrls = imgs.map(im => extractUrlFromEl(im)).filter(u => u && (expectSupport ? isSupportArtUrl(u) : !isSupportArtUrl(u)));
+              if (validUrls.length === 1) {
+                strictGemIcons.set(name, validUrls[0]);
+                return;
+              }
+              if (imgs.length > 2) break;
+            }
+          }
+        };
 
-      // Pasada por alt dentro de skillGemsRoot (primero fuera de Gem Priority, luego dentro de Gem Priority de ESTA misma variante)
-      const scanImgsByAlt = includeGemPriority => {
-        for (const img of skillGemsRoot.querySelectorAll('img')) {
-          if (!isVisibleForMedia(img)) continue;
-          if (!includeGemPriority && inGemPriority(img)) continue;
-          if (includeGemPriority && !inGemPriority(img)) continue;
-          const url = extractUrlFromEl(img);
-          if (!url) continue;
-          const rawAlt = normSpace(img.getAttribute('alt') || img.alt || '');
-          const mapped = rawAlt ? slugToDisplay.get(slugify(rawAlt)) : '';
-          if (mapped && !strictGemIcons.has(mapped)) strictGemIcons.set(mapped, url);
+        for (const sk of parsed.skills) {
+          rescueByTextAnchor(sk.name, false);
+          for (const sup of sk.supports) rescueByTextAnchor(sup, true);
         }
+
+        const scanImgsByAlt = includeGemPriority => {
+          for (const img of skillGemsRoot.querySelectorAll('img')) {
+            if (!isVisibleForMedia(img)) continue;
+            if (!includeGemPriority && inGemPriority(img)) continue;
+            if (includeGemPriority && !inGemPriority(img)) continue;
+            const url = extractUrlFromEl(img);
+            if (!url) continue;
+            const rawAlt = normSpace(img.getAttribute('alt') || img.alt || '');
+            const mapped = rawAlt ? slugToDisplay.get(slugify(rawAlt)) : '';
+            if (mapped && !strictGemIcons.has(mapped)) strictGemIcons.set(mapped, url);
+          }
+        };
+        scanImgsByAlt(false);
+        scanImgsByAlt(true);
+        return leafNodes;
       };
-      scanImgsByAlt(false);
-      scanImgsByAlt(true);
+
+      const firstLeaves = runSkillGemIconScan();
+
+      // Reintento dirigido si alguna skill o support configurada quedó sin ícono por lazy-load
+      const missingNames = [];
+      for (const sk of parsed.skills) {
+        if (sk.name && !strictGemIcons.has(sk.name)) missingNames.push(sk.name);
+        for (const sup of sk.supports) {
+          if (sup && !strictGemIcons.has(sup)) missingNames.push(sup);
+        }
+      }
+      if (missingNames.length > 0) {
+        const missingSet = new Set(missingNames.map(normKey));
+        const missingNodes = firstLeaves.filter(el => missingSet.has(normKey(el.textContent))).slice(0, 8);
+        for (const node of missingNodes) {
+          try { node.scrollIntoView({ block: 'center' }); } catch (_) {}
+          await sleep(160);
+        }
+        await waitForImagesIn(skillGemsRoot, null, 1100);
+        runSkillGemIconScan();
+      }
     }
 
-    const resolvedPriorityItems = resolveGemPriorityTargets(gemPriorityRoot, parsed, strictGemIcons);
     const { miniGuideBySkill, charUnlockBySkill } = extractMiniGuideAndUnlockNotes(variantBodyRaw, parsed.skills);
     const upgradePriorities = extractSkillUpgradePriority(variantBodyRaw);
 
     return {
       ...parsed,
-      gemPriorityItems: resolvedPriorityItems,
+      gemPriorityRoot,
+      gemPriorityItems: parsed.gemPriorityItems || [],
       miniGuideBySkill,
       charUnlockBySkill,
       upgradePriorities,
@@ -2704,7 +2791,7 @@
     }
 
     const otherOrdered = scoped.ordered.filter(entry => !configuredNormSet.has(normKey(entry.label)));
-    return { configuredOrdered, otherOrdered };
+    return { configuredOrdered, otherOrdered, scopedByNorm: scoped.byNorm };
   };
 
   const formatSkillMeta = metaList => {
@@ -2772,6 +2859,7 @@
 
   let generalHeaderCaptured = '';
   let generalIconsCaptured = [];
+  const knownSkillArtByNorm = new Map();
   const capturedVariants = [];
 
   const captureCurrentVariant = async (index, name) => {
@@ -2792,6 +2880,9 @@
         new Map()
       );
       generalIconsCaptured = genIcons.ordered;
+      for (const ic of generalIconsCaptured) {
+        if (ic.url && !isSupportArtUrl(ic.url)) knownSkillArtByNorm.set(normKey(ic.label), ic.url);
+      }
     }
 
     const skillData = await extractSkillGemsAndRowIcons(
@@ -2813,6 +2904,26 @@
     const bodyWithoutSkills = removeSkillGemsBlockFromBody(split.variantBodyRaw, skillData, variantNameSet);
     const cleanBody = cleanUiChromeLines(bodyWithoutSkills, variantNameSet);
     const iconsReport = buildVariantIconsReport(skillData, bounds.root, bounds.startAnchor, bounds.variantIconEndAnchor);
+
+    // Construir mapa de arte solo para identificar el mini-icono de GEM_PRIORITY (sin prestar URLs a ICONOS_DETECTADOS)
+    const artLookup = new Map(knownSkillArtByNorm);
+    for (const [k, entry] of iconsReport.scopedByNorm.entries()) {
+      if (entry && entry.url && !isSupportArtUrl(entry.url)) artLookup.set(k, entry.url);
+    }
+    for (const sk of skillData.skills) {
+      const k = normKey(sk.name);
+      const u = skillData.strictGemIcons.get(sk.name) || (iconsReport.scopedByNorm.get(k) && iconsReport.scopedByNorm.get(k).url);
+      if (u && !isSupportArtUrl(u)) {
+        artLookup.set(k, u);
+        knownSkillArtByNorm.set(k, u);
+      }
+    }
+    skillData.gemPriorityItems = resolveGemPriorityTargets(
+      skillData.gemPriorityRoot,
+      skillData,
+      skillData.strictGemIcons,
+      artLookup
+    );
 
     capturedVariants.push({
       index,
@@ -2925,16 +3036,42 @@
     out.push(\`>>> FIN_CONTENIDO_PROPIO_VARIANTE (\${v.name}) <<<\`);
   }
 
+  // Resumen de salud en consola para verificar al instante antes de pegar en Gemini
+  let totalMissingIcons = 0;
+  let totalGpItems = 0;
+  let totalGpUnresolved = 0;
+  const diagRows = capturedVariants.map(v => {
+    const missing = v.iconsReport.configuredOrdered.filter(ic => ic.url === 'NO_DETECTADO').map(ic => ic.label);
+    const gpItems = (v.skillData && v.skillData.gemPriorityItems) || [];
+    const gpUnres = gpItems.filter(gp => !gp.targetSkill).map(gp => \`\${gp.rank}.\${gp.name}\`);
+    totalMissingIcons += missing.length;
+    totalGpItems += gpItems.length;
+    totalGpUnresolved += gpUnres.length;
+    return {
+      Variante: v.name,
+      Skills: (v.skillData && v.skillData.skills.length) || 0,
+      GemPriority: gpItems.length ? \`\${gpItems.length - gpUnres.length}/\${gpItems.length}\` : '—',
+      SinDestino: gpUnres.join(', ') || 'OK',
+      IconosFaltantes: missing.join(', ') || 'OK'
+    };
+  });
+  console.groupCollapsed(\`[PoE2 Extractor] Resumen: \${capturedVariants.length} variantes | GEM_PRIORITY \${totalGpItems - totalGpUnresolved}/\${totalGpItems} | Iconos faltantes: \${totalMissingIcons}\`);
+  console.table(diagRows);
+  console.groupEnd();
+
   const blob = new Blob([out.join('\\n')], { type: 'text/plain;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'mobalytics-build-completa.txt';
   a.click();
   URL.revokeObjectURL(a.href);
-  banner.style.color = '#34d399';
-  banner.style.borderColor = '#34d399';
-  banner.textContent = '✅ Descargado: mobalytics-build-completa.txt (' + capturedVariants.length + ' variantes)';
-  setTimeout(() => banner.remove(), 5000);
+  const allClean = totalMissingIcons === 0 && totalGpUnresolved === 0;
+  banner.style.color = allClean ? '#34d399' : '#fbbf24';
+  banner.style.borderColor = allClean ? '#34d399' : '#fbbf24';
+  banner.textContent = allClean
+    ? \`✅ Descargado (\${capturedVariants.length} var | 100% iconos y prioridad OK)\`
+    : \`⚠️ Descargado (\${capturedVariants.length} var | \${totalMissingIcons} iconos falt. | \${totalGpUnresolved} prioridad sin destino — ver Consola)\`;
+  setTimeout(() => banner.remove(), 7000);
 })();`;
 
         // =====================================================================
@@ -2955,6 +3092,7 @@ REGLAS ESTRICTAS (NO ROMPER):
    - Si la guía tiene pestañas que son solo "Snapshots" de árbol/cierre de acto sin gemas ni equipo distintos (ej. "End of Act 1"), NO crees variantes vacías: consolidalas en su etapa correspondiente.
    - Respetá los rangos literales de RANGO_NIVEL_GUIA sin repetir niveles límite entre variantes contiguas (ej: si la guía dice 1-15 y 15-30, ajustá a 1–14 y 15–29, o 1–15 y 16–30).
    - Si una etapa de mapas/endgame trae RANGO_NIVEL_GUIA: [sin rango explícito en guía] (ej. Early, Mid, End Game), asigná cortes progresivos ordenados sin pisar la campaña ni contradecir el texto (ej: 66–79, 80–89, 90–100) y usá un "title" fiel a la etapa (ej. "Early Maps", "Mid Maps", "End Game (T16)").
+   - Si la guía tiene UNA sola variante o es solo Endgame (sin campaña), NO inventes variantes de actos vacías: creá solo las variantes reales que trae el archivo cubriendo 1–100 (ej. 1–100 si es única, o 1–79 y 80–100 si trae Early + End Game) y aclará en "criticalWarning" que la guía empieza en mapas/endgame.
    - En "ascendancy" (de 1 a 4 nodos), si la guía no numera del 1° al 4° de forma cerrada, listá solo los nodos mencionados en el orden sugerido por el autor y aclarando en "note" si alguno es opcional/situacional, sin inventar nodos faltantes.
    - En "levelAlerts", armá hitos concretos basados únicamente en acciones reales mencionadas en la guía (sin inventar stats ni cortes inexistentes).
 4. Íconos estrictos por variante:
@@ -2969,7 +3107,13 @@ REGLAS ESTRICTAS (NO ROMPER):
    - Campo "order" en "supports": si --- GEM_PRIORITY --- trae esa asignación con skill objetivo ("N. Support -> Skill"), usá EXACTAMENTE ese puesto ("1°", "15°", "23°"...) para ese par (Support, target). Si una support repetida aparece en GEM_PRIORITY sin "-> Skill" (ambiguo) o la variante no tiene GEM_PRIORITY, dejá "order": "".
 6. Redacción clara y natural: escribí en español rioplatense fácil de entender, explicando el "cómo" y el "por qué" en 2 líneas completas por nota (ni telegrama ni muros de texto). Dejá en inglés los nombres propios del juego (gemas, ítems, nodos, stats como Spirit, Cast Speed, Life Regen), pero evitá jerga críptica o siglas ("IPD", "TBC", "procs", "adds"); usá palabras claras ("daño físico %", "por definir", "activar", "bichos extra").
 7. Etiquetas HTML permitidas: podés usar <strong> y <em> en "text", "clearRotation", "bossRotation", "gemPriority", "val" y "criticalWarning", y <span class='text-...'> en "clearRotation" y "bossRotation" para colorear skills. No uses otras etiquetas HTML.
-8. Devolvé ÚNICAMENTE un bloque JSON válido (sin texto antes ni después) con EXACTAMENTE esta estructura:
+8. AUTO-VERIFICACIÓN FINAL (antes de escribir tu respuesta): verificá silenciosamente que:
+   - Todos los "minLevel"/"maxLevel" de "variants" y "levelAlerts" sean contiguos de 1 a 100 sin huecos ni solapamientos.
+   - El campo "target" de CADA support coincida exactamente con el "name" de una skill en "gems" de ESA MISMA variante (sin supports huérfanos).
+   - Ningún "icon" use BlankGem ni URL prestada de otra variante, y todos los "id" de gems/supports sean únicos.
+   - Si hay regex EN/ES, los bloques con espacios lleven comillas dobles, ningún campo exceda 250 caracteres y no quede un bloque "!..." suelto sin inclusiones.
+   - Si la guía trae elecciones permanentes de campaña, "questRewards" use solo las 5 claves válidas (a2-reliquias, a3-venom, a4-whaka, a4-prison, a4-halls).
+9. Devolvé ÚNICAMENTE un bloque JSON válido (sin texto antes ni después) con EXACTAMENTE esta estructura:
 
 {
   "id": "slug-unico-sin-espacios",
@@ -3035,9 +3179,19 @@ REGLAS ESTRICTAS (NO ROMPER):
   ]
 }`;
 
+        let importDiagTimer = null;
+
+        function clearImportTextarea() {
+            document.getElementById('json-input').value = '';
+            document.getElementById('json-error-box').classList.add('hidden');
+            document.getElementById('json-diag-box').classList.add('hidden');
+        }
+
         function openImportModal() {
             document.getElementById('json-error-box').classList.add('hidden');
+            document.getElementById('json-diag-box').classList.add('hidden');
             document.getElementById('import-modal').classList.remove('hidden');
+            if (document.getElementById('json-input').value.trim()) runImportDiagnostics();
         }
         function closeImportModal() {
             document.getElementById('import-modal').classList.add('hidden');
@@ -3047,6 +3201,175 @@ REGLAS ESTRICTAS (NO ROMPER):
         }
         function copyExtractorScript() {
             copyText(EXTRACTOR_SCRIPT, 'Script Extractor copiado — pegalo en la Consola (F12) de Mobalytics');
+        }
+
+        function extractRawBuildJson(raw) {
+            const trimmed = String(raw || '').trim();
+            if (!trimmed) return '';
+            const firstBrace = trimmed.indexOf('{');
+            const lastBrace = trimmed.lastIndexOf('}');
+            return (firstBrace !== -1 && lastBrace > firstBrace)
+                ? trimmed.slice(firstBrace, lastBrace + 1)
+                : trimmed.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+        }
+
+        function analyzeBuildWarnings(data) {
+            const warnings = [];
+            const iconByName = new Map();
+            let totalGems = 0;
+            let totalSupports = 0;
+
+            (data.variants || []).forEach(v => {
+                (v.gems || []).forEach(g => {
+                    totalGems++;
+                    const k = String(g.name || '').trim().toLowerCase();
+                    if (k && g.icon && !/BlankGem/i.test(g.icon) && !iconByName.has(k)) iconByName.set(k, g.icon);
+                });
+                (v.supports || []).forEach(s => {
+                    totalSupports++;
+                    const k = String(s.name || '').trim().toLowerCase();
+                    if (k && s.icon && !/BlankGem/i.test(s.icon) && !iconByName.has(k)) iconByName.set(k, s.icon);
+                });
+            });
+
+            let missingIcons = 0;
+            let repairableIcons = 0;
+            let emptyOrders = 0;
+            let orphanSupports = 0;
+            const seenIds = new Set();
+            let dupIds = 0;
+            let prevMax = 0;
+            let rangeGaps = 0;
+
+            (data.variants || []).forEach((v, idx) => {
+                if (idx === 0 && v.minLevel > 1) rangeGaps++;
+                if (idx > 0 && v.minLevel !== prevMax + 1) rangeGaps++;
+                prevMax = v.maxLevel;
+
+                const gemNames = new Set((v.gems || []).map(g => String(g.name || '').trim().toLowerCase()));
+                const hasAnyOrder = (v.supports || []).some(s => String(s.order || '').trim());
+
+                (v.gems || []).forEach(g => {
+                    if (g.id) {
+                        if (seenIds.has(g.id)) dupIds++;
+                        seenIds.add(g.id);
+                    }
+                    if (!g.icon || /BlankGem/i.test(g.icon)) {
+                        missingIcons++;
+                        if (iconByName.has(String(g.name || '').trim().toLowerCase())) repairableIcons++;
+                    }
+                });
+                (v.supports || []).forEach(s => {
+                    if (s.id) {
+                        if (seenIds.has(s.id)) dupIds++;
+                        seenIds.add(s.id);
+                    }
+                    if (!s.icon || /BlankGem/i.test(s.icon)) {
+                        missingIcons++;
+                        if (iconByName.has(String(s.name || '').trim().toLowerCase())) repairableIcons++;
+                    }
+                    if (hasAnyOrder && !String(s.order || '').trim()) emptyOrders++;
+                    if (s.target && !gemNames.has(String(s.target).trim().toLowerCase())) orphanSupports++;
+                });
+            });
+            if (prevMax > 0 && prevMax < 100) rangeGaps++;
+
+            if (missingIcons > 0) {
+                warnings.push(`${missingIcons} gema(s)/support(s) sin ícono${repairableIcons > 0 ? ` (${repairableIcons} se pueden completar desde otras etapas)` : ''}.`);
+            }
+            if (emptyOrders > 0) warnings.push(`${emptyOrders} support(s) sin orden en variantes con prioridad.`);
+            if (orphanSupports > 0) warnings.push(`${orphanSupports} support(s) apuntan a una skill que no figura en "gems" de esa etapa.`);
+            if (dupIds > 0) warnings.push(`${dupIds} ID(s) duplicados entre gemas/supports (puede mezclar checkboxes).`);
+            if (rangeGaps > 0) warnings.push('Los rangos minLevel–maxLevel de variantes tienen huecos o no llegan a 1–100.');
+
+            [
+                ['Regex Estricto (EN)', data.regexStrict],
+                ['Regex Amplio (EN)', data.regexBroad],
+                ['Regex Estricto (ES)', data.regexStrictEs],
+                ['Regex Amplio (ES)', data.regexBroadEs]
+            ].forEach(([label, val]) => {
+                if (val && val.length > 250) warnings.push(`${label} supera 250 caracteres (${val.length}/250).`);
+            });
+
+            return {
+                warnings,
+                repairableIcons,
+                summary: `${(data.variants || []).length} variantes • ${totalGems} skills • ${totalSupports} supports`
+            };
+        }
+
+        function autoRepairBuildIcons() {
+            const raw = document.getElementById('json-input').value;
+            const cleaned = extractRawBuildJson(raw);
+            if (!cleaned) return;
+            try {
+                const parsed = normalizeBuildJSON(JSON.parse(cleaned));
+                const iconByName = new Map();
+                (parsed.variants || []).forEach(v => {
+                    (v.gems || []).concat(v.supports || []).forEach(item => {
+                        const k = String(item.name || '').trim().toLowerCase();
+                        if (k && item.icon && !/BlankGem/i.test(item.icon) && !iconByName.has(k)) {
+                            iconByName.set(k, item.icon);
+                        }
+                    });
+                });
+                let fixed = 0;
+                (parsed.variants || []).forEach(v => {
+                    (v.gems || []).concat(v.supports || []).forEach(item => {
+                        const k = String(item.name || '').trim().toLowerCase();
+                        if ((!item.icon || /BlankGem/i.test(item.icon)) && iconByName.has(k)) {
+                            item.icon = iconByName.get(k);
+                            fixed++;
+                        }
+                    });
+                });
+                if (fixed > 0) {
+                    document.getElementById('json-input').value = JSON.stringify(parsed, null, 2);
+                    showToast(`✨ ${fixed} ícono(s) completados automáticamente`);
+                    runImportDiagnostics();
+                }
+            } catch (_) {}
+        }
+
+        function scheduleImportDiagnostics() {
+            clearTimeout(importDiagTimer);
+            importDiagTimer = setTimeout(runImportDiagnostics, 260);
+        }
+
+        function runImportDiagnostics() {
+            const raw = document.getElementById('json-input').value;
+            const errBox = document.getElementById('json-error-box');
+            const diagBox = document.getElementById('json-diag-box');
+            errBox.classList.add('hidden');
+            const cleaned = extractRawBuildJson(raw);
+            if (!cleaned) {
+                diagBox.classList.add('hidden');
+                return;
+            }
+            let parsed;
+            try {
+                parsed = normalizeBuildJSON(JSON.parse(cleaned));
+            } catch (_) {
+                diagBox.classList.add('hidden');
+                return;
+            }
+            const errors = validateBuildJSON(parsed);
+            if (errors.length > 0) {
+                diagBox.classList.add('hidden');
+                return;
+            }
+            const diag = analyzeBuildWarnings(parsed);
+            diagBox.classList.remove('hidden');
+            if (diag.warnings.length === 0) {
+                diagBox.className = 'p-3 rounded-xl border font-semibold space-y-1 bg-emerald-950/50 border-emerald-500/40 text-emerald-200';
+                diagBox.innerHTML = `<div>✅ JSON verificado al 100% — <span class="text-emerald-300 font-bold">${escapeHtml(parsed.name)}</span> (${escapeHtml(diag.summary)})</div>`;
+            } else {
+                diagBox.className = 'p-3 rounded-xl border font-semibold space-y-2 bg-amber-950/40 border-amber-500/40 text-amber-200';
+                const repairBtn = diag.repairableIcons > 0
+                    ? `<button type="button" onclick="autoRepairBuildIcons()" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-poe-bg font-black text-[0.7rem] cursor-pointer">✨ Completar ${diag.repairableIcons} ícono(s) faltantes</button>`
+                    : '';
+                diagBox.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><span>⚠️ JSON válido con advertencias (${escapeHtml(diag.summary)}):</span>${repairBtn}</div><ul class="list-disc pl-4 space-y-0.5 text-[0.72rem] text-amber-100/90">${diag.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`;
+            }
         }
 
         function normalizePoeRegex(rx) {
@@ -3108,20 +3431,17 @@ REGLAS ESTRICTAS (NO ROMPER):
         function importBuildFromTextarea() {
             const raw = document.getElementById('json-input').value.trim();
             const errBox = document.getElementById('json-error-box');
+            const diagBox = document.getElementById('json-diag-box');
             errBox.classList.add('hidden');
 
-            // Extrae desde el primer '{' hasta el último '}' por si la IA agregó texto o markdown
-            const firstBrace = raw.indexOf('{');
-            const lastBrace = raw.lastIndexOf('}');
-            const cleaned = (firstBrace !== -1 && lastBrace > firstBrace)
-                ? raw.slice(firstBrace, lastBrace + 1)
-                : raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+            const cleaned = extractRawBuildJson(raw);
             let parsed;
             try {
                 parsed = normalizeBuildJSON(JSON.parse(cleaned));
             } catch (e) {
                 errBox.textContent = `JSON inválido: ${e.message}`;
                 errBox.classList.remove('hidden');
+                diagBox.classList.add('hidden');
                 return;
             }
 
@@ -3129,6 +3449,7 @@ REGLAS ESTRICTAS (NO ROMPER):
             if (errors.length > 0) {
                 errBox.innerHTML = `<strong>Errores encontrados en el JSON:</strong><ul class="list-disc pl-4 mt-1">${errors.map(er => `<li>${escapeHtml(er)}</li>`).join('')}</ul>`;
                 errBox.classList.remove('hidden');
+                diagBox.classList.add('hidden');
                 return;
             }
 
@@ -3145,11 +3466,11 @@ REGLAS ESTRICTAS (NO ROMPER):
             }
             saveAppState();
             closeImportModal();
-            document.getElementById('json-input').value = '';
+            clearImportTextarea();
             renderApp();
-            const overLimit = [parsed.regexStrict, parsed.regexBroad, parsed.regexStrictEs, parsed.regexBroadEs].find(r => r && r.length > 250);
-            showToast(overLimit
-                ? `Build "${parsed.name}" importada (⚠️ un regex supera 250 chars)`
+            const diag = analyzeBuildWarnings(parsed);
+            showToast(diag.warnings.length > 0
+                ? `Build "${parsed.name}" importada (${diag.warnings.length} aviso(s))`
                 : `Build "${parsed.name}" importada correctamente`);
         }
 
