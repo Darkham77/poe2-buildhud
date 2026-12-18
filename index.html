@@ -2569,14 +2569,17 @@
           }
         }
 
-        const rescueByTextAnchor = (name, expectSupport) => {
+        const rescueByTextAnchor = (name, expectSupport, allowGemPriority = false) => {
           if (!name || strictGemIcons.has(name)) return;
           const targetNorm = normKey(name);
-          const textNodes = leafNodes.filter(el => normKey(el.textContent) === targetNorm);
+          const pool = allowGemPriority
+            ? (gemPriorityRoot ? [...gemPriorityRoot.querySelectorAll('*')].filter(el => isVisible(el) && el.children.length === 0) : [])
+            : leafNodes;
+          const textNodes = pool.filter(el => normKey(el.textContent) === targetNorm);
           for (const node of textNodes) {
             let cur = node.parentElement;
             for (let d = 0; d < 4 && cur && cur !== skillGemsRoot; d++, cur = cur.parentElement) {
-              if (inGemPriority(cur)) break;
+              if (!allowGemPriority && inGemPriority(cur)) break;
               const imgs = [...cur.querySelectorAll('img')].filter(isVisibleForMedia);
               const validUrls = imgs.map(im => extractUrlFromEl(im)).filter(u => u && (expectSupport ? isSupportArtUrl(u) : !isSupportArtUrl(u)));
               if (validUrls.length === 1) {
@@ -2589,8 +2592,12 @@
         };
 
         for (const sk of parsed.skills) {
-          rescueByTextAnchor(sk.name, false);
-          for (const sup of sk.supports) rescueByTextAnchor(sup, true);
+          rescueByTextAnchor(sk.name, false, false);
+          for (const sup of sk.supports) rescueByTextAnchor(sup, true, false);
+        }
+        // Segunda pasada dentro de Gem Priority de ESTA misma variante (rescata supports con BlankGem en la grilla y alt="" en Gem Priority)
+        for (const sk of parsed.skills) {
+          for (const sup of sk.supports) rescueByTextAnchor(sup, true, true);
         }
 
         const scanImgsByAlt = includeGemPriority => {
