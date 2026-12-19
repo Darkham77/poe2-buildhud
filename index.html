@@ -3791,16 +3791,121 @@ REGLAS ESTRICTAS (NO ROMPER):
 
         function extractQuestRewardsFromText(txt) {
             const out = {};
-            const checks = [
-                { key: 'a2-reliquias', re: /valley of the titans[^.\n]{0,180}/i },
-                { key: 'a3-venom', re: /venom crypts?[^.\n]{0,180}/i },
-                { key: 'a4-whaka', re: /(?:whakapanu|great white one)[^.\n]{0,180}/i },
-                { key: 'a4-prison', re: /(?:abandoned prison|goddess of justice)[^.\n]{0,180}/i },
-                { key: 'a4-halls', re: /halls of the dead[^.\n]{0,180}/i },
-            ];
-            for (const c of checks) {
-                const m = txt.match(c.re);
-                if (m) out[c.key] = m[0].replace(/\s+/g, ' ').trim().slice(0, 90);
+            const lines = String(txt || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const stopRe = /^(Act\s*\d|Valley of the Titans|Venom Crypts?|Whakapanu Island|Abandoned Prison|Halls of the Dead|Tawhoa's Test|---|\d+ choices?|Check which)/i;
+            const grabAfter = (matchRe, allowMultiple = false) => {
+                const idx = lines.findIndex(l => matchRe.test(l));
+                if (idx < 0) return '';
+                const vals = [];
+                for (let j = idx + 1; j < Math.min(lines.length, idx + (allowMultiple ? 5 : 4)); j++) {
+                    const line = lines[j];
+                    if (stopRe.test(line)) break;
+                    if (/^Not Specified$/i.test(line)) return '';
+                    if (/^(Choices|Skill Points|Character Upgrades|All)$/i.test(line)) continue;
+                    vals.push(line);
+                    if (!allowMultiple && vals.length >= 1) break;
+                }
+                return vals.join(' / ').replace(/\s+/g, ' ').trim().slice(0, 110);
+            };
+            const a2 = grabAfter(/Valley of the Titans/i);
+            const a3 = grabAfter(/Venom Crypts?/i);
+            const a4w = grabAfter(/Whakapanu Island|Great White One/i);
+            const a4p = grabAfter(/Abandoned Prison|Goddess of Justice/i);
+            const a4h = grabAfter(/Halls of the Dead|Tawhoa's Test/i, true);
+            if (a2) out['a2-reliquias'] = a2;
+            if (a3) out['a3-venom'] = a3;
+            if (a4w) out['a4-whaka'] = a4w;
+            if (a4p) out['a4-prison'] = a4p;
+            if (a4h) out['a4-halls'] = a4h;
+            return out;
+        }
+
+        function filterUsefulLinks(links) {
+            const out = [];
+            const seen = new Set();
+            for (const lk of (links || [])) {
+                if (!lk || !lk.url || seen.has(lk.url)) continue;
+                const label = String(lk.label || '').trim();
+                // Drop generic per-slot "Trade" spam (keep named Trade searches like "Absent Amulet" or "Megalomaniac")
+                if (lk.category === 'trade' && /^trade$/i.test(label)) continue;
+                // Drop generic poe2db.tw skill encyclopedia links so the Links popover stays crisp
+                if (/poe2db\.tw\/us\//i.test(lk.url)) continue;
+                seen.add(lk.url);
+                out.push(lk);
+            }
+            return out;
+        }
+
+        function applyUpgradePriorityRanks(gems, prioText) {
+            if (!prioText || !Array.isArray(gems) || gems.length === 0) return;
+            const flat = String(prioText).replace(/\s+/g, ' ').trim();
+            // Sort candidate gem names longest-first so "Ball Lightning" matches before "Lightning"
+            const matches = [];
+            for (const g of gems) {
+                const gn = String(g.name || '').trim();
+                if (gn.length < 3) continue;
+                const re = new RegExp(`\\b${gn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+                const m = flat.match(re);
+                if (m) matches.push({ gem: g, pos: m.index });
+            }
+            matches.sort((a, b) => a.pos - b.pos);
+            let rank = 1;
+            const seen = new Set();
+            for (const item of matches) {
+                if (seen.has(item.gem.id)) continue;
+                seen.add(item.gem.id);
+                item.gem.upgradeRank = rank++;
+            }
+        }
+
+        function buildEquipmentDetail(parsedGear, restText) {
+            const weaponSets = {};
+            const setBuckets = { set1: [], set2: [], set3: [] };
+            for (const g of (parsedGear || [])) {
+                const sm = String(g.label || '').match(/Set\s*([123])/i);
+                if (sm) setBuckets['set' + sm[1]].push(`${g.label.replace(/:$/, '')}: ${g.val}`);
+            }
+            for (const k of ['set1', 'set2', 'set3']) {
+                if (setBuckets[k].length > 0) weaponSets[k] = setBuckets[k].join(' | ');
+            }
+            const flasks = [];
+            const charms = [];
+            const lines = String(restText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            for (let i = 0; i < lines.length; i++) {
+                if (/^Flasks?$/i.test(lines[i])) {
+                    for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+                        if (/^(Charms?|Jewels?|Equipment|Notes|---)/i.test(lines[j])) break;
+                        if (lines[j].length > 3 && !/^Trade$/i.test(lines[j])) flasks.push(lines[j].slice(0, 90));
+                    }
+                }
+                if (/^Charms?$/i.test(lines[i])) {
+                    for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+                        if (/^(Flasks?|Jewels?|Equipment|Notes|---)/i.test(lines[j])) break;
+                        if (lines[j].length > 3 && !/^Trade$/i.test(lines[j])) charms.push(lines[j].slice(0, 90));
+                    }
+                }
+            }
+            const detail = {};
+            if (Object.keys(weaponSets).length > 0) detail.weaponSets = weaponSets;
+            if (flasks.length > 0) detail.flasks = flasks.slice(0, 3);
+            if (charms.length > 0) detail.charms = charms.slice(0, 3);
+            return Object.keys(detail).length > 0 ? detail : null;
+        }
+
+        function colorizeGemsInText(text, gems) {
+            if (!text || !Array.isArray(gems) || gems.length === 0) return text;
+            let out = String(text);
+            const sorted = [...gems].sort((a, b) => (b.name || '').length - (a.name || '').length);
+            const colorMap = {
+                sky: 'text-sky-300', amber: 'text-amber-300', emerald: 'text-emerald-300',
+                violet: 'text-violet-300', rose: 'text-rose-300',
+            };
+            for (const g of sorted) {
+                const gn = String(g.name || '').trim();
+                if (gn.length < 4) continue;
+                const cls = colorMap[g.color] || 'text-sky-300';
+                const re = new RegExp(`(?<!<[^>]*)\\b(${gn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\b(?![^<]*>)`, 'i');
+                out = out.replace(re, `<span class='${cls}'>$1</span>`);
             }
             return out;
         }
@@ -4095,11 +4200,23 @@ REGLAS ESTRICTAS (NO ROMPER):
                 // RESTO_CONTENIDO_VARIANTE for rotations & summary note
                 const restSec = vBody.match(/--- RESTO_CONTENIDO_VARIANTE ---\n([\s\S]*?)(?=\n--- ICONOS_DETECTADOS ---|$)/);
                 const restText = restSec ? restSec[1].trim() : '';
-                const clearRotation = extractRotationSnippet(restText, [/map clear/i, /aoe rotation/i, /^clear(?:ing)?$/i, /how it plays/i]);
-                const bossRotation = extractRotationSnippet(restText, [/single target/i, /boss rotation/i, /^boss(?:ing)?$/i]);
+                applyUpgradePriorityRanks(gems, prioText);
+                const rawClearRot = extractRotationSnippet(restText, [/map clear/i, /aoe rotation/i, /^clear(?:ing)?$/i, /how it plays/i]);
+                const rawBossRot = extractRotationSnippet(restText, [/single target/i, /boss rotation/i, /^boss(?:ing)?$/i]);
+                const clearRotation = rawClearRot ? colorizeGemsInText(rawClearRot, gems) : '';
+                const bossRotation = rawBossRot ? colorizeGemsInText(rawBossRot, gems) : '';
                 const parsedGear = extractEquipmentPriority(restText);
+                const equipmentDetail = buildEquipmentDetail(parsedGear, restText);
                 for (const g of parsedGear) {
                     if (/Main Hand|Off Hand/i.test(g.label)) allGearNamesForWeaponDetect.push(g.val);
+                }
+
+                // Auto critical warning for CI / Blood Magic
+                let criticalWarning = '';
+                if (/chaos inoculation|\b1\s*hp\b/i.test(restText)) {
+                    criticalWarning = '⚠️ Esta etapa menciona <strong>Chaos Inoculation (1 HP)</strong> — revisá tu ES y resistencias antes de cambiar.';
+                } else if (/blood price|blood magic/i.test(restText) && /helmet|swap/i.test(restText)) {
+                    criticalWarning = '⚠️ Esta etapa usa <strong>Blood Magic / Blood Price</strong> — asegurá buena recuperación de Life antes de equiparlo.';
                 }
 
                 const notes = [];
@@ -4118,6 +4235,8 @@ REGLAS ESTRICTAS (NO ROMPER):
                     gems,
                     supports,
                     gear: parsedGear.length > 0 ? parsedGear : [{ label: 'Equipo:', val: 'Mantener equipo de etapa anterior (ver Mobalytics).' }],
+                    ...(equipmentDetail ? { equipmentDetail } : {}),
+                    ...(criticalWarning ? { criticalWarning } : {}),
                     notes,
                     clearRotation: clearRotation || 'Ver rotación en la guía',
                     bossRotation: bossRotation || 'Ver rotación en la guía',
@@ -4135,6 +4254,12 @@ REGLAS ESTRICTAS (NO ROMPER):
 
             const usedWeapons = detectUsedWeapons(allGearNamesForWeaponDetect, rawTitle);
             const { regexStrictEs, regexBroadEs } = translatePoeRegexToEs(regexStrict, regexBroad, usedWeapons);
+            const cleanLinks = filterUsefulLinks(allLinks);
+            const levelAlerts = variants.map(v => ({
+                lvl: v.minLevel,
+                title: v.tabLabel,
+                text: `Etapa ${v.tabLabel}${v.spiritBudget ? ` • Spirit: ${v.spiritBudget}` : ''} (${v.gems.length} skills / ${v.supports.length} supports).`,
+            }));
 
             return {
                 id: slugifyId(cleanName),
@@ -4147,10 +4272,10 @@ REGLAS ESTRICTAS (NO ROMPER):
                 regexBroad,
                 regexStrictEs,
                 regexBroadEs,
-                links: allLinks,
+                links: cleanLinks,
                 questRewards,
                 ascendancy: extractedAsc.length > 0 ? extractedAsc : [{ order: '1°', name: 'Ver guía', note: 'Sin sección Ascendancy Order explícita' }],
-                levelAlerts: [],
+                levelAlerts,
                 variants,
             };
         }
