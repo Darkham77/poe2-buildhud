@@ -3805,6 +3805,147 @@ REGLAS ESTRICTAS (NO ROMPER):
             return out;
         }
 
+        function extractEquipmentPriority(restText) {
+            const lines = String(restText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const idx = lines.findIndex(l => /^Equipment Priority$/i.test(l));
+            if (idx < 0) return [];
+            const items = [];
+            const seenGear = new Set();
+            let i = idx + 1;
+            while (i < lines.length && items.length < 10) {
+                if (/^\d+$/.test(lines[i]) && i + 2 < lines.length) {
+                    const slot = lines[i + 1];
+                    const name = lines[i + 2];
+                    if (/^(Helmet|Body|Boots|Gloves|Belt|Amulet|Left Ring|Right Ring|Main Hand|Off Hand|Ring)/i.test(slot) && name && !/^Trade$/i.test(name)) {
+                        const cleanSlot = slot.replace(/∙/g, '•') + ':';
+                        const gKey = `${cleanSlot.toLowerCase()}||${name.toLowerCase()}`;
+                        if (!seenGear.has(gKey)) {
+                            seenGear.add(gKey);
+                            items.push({ label: cleanSlot, val: name });
+                        }
+                        i += 3;
+                        if (i < lines.length && /^Trade$/i.test(lines[i])) i++;
+                        continue;
+                    }
+                }
+                if (/^(Jewels|Passive|Skills|Notes|Rotation|Changelog|---)/i.test(lines[i])) break;
+                i++;
+            }
+            return items;
+        }
+
+        function detectUsedWeapons(gearItemNames, title) {
+            const used = new Set();
+            const joined = `${title || ''} ${(gearItemNames || []).join(' ')}`.toLowerCase();
+            if (/greatsword|\bsword\b|broad ?sword|broadsword|bastard sword|rapier/.test(joined)) used.add('espada');
+            if (/\bspear\b/.test(joined)) used.add('lanza');
+            if (/sceptre|scepter/.test(joined)) used.add('cetro');
+            if (/quarterstaff|warstaff|\bstaff\b|battlestaff/.test(joined)) { used.add('bast.n'); used.add('b.culo'); }
+            if (/\bcrossbow\b/.test(joined)) used.add('ballesta');
+            if (/\bbow\b/.test(joined) && !/crossbow/.test(joined)) used.add('arco');
+            if (/\bmace\b|hammer|maul/.test(joined)) used.add('maza');
+            if (/\bdagger\b|\bknife\b|piercer|blade/.test(joined) && !/greatsword|broadsword|sword/.test(joined)) used.add('daga');
+            if (/\baxe\b/.test(joined)) used.add('hacha');
+            if (/\bwand\b/.test(joined)) used.add('varita');
+            if (/\bflail\b/.test(joined)) used.add('mangual');
+            if (/\btalisman\b/.test(joined)) used.add('talism.n');
+            if (/\bfocus\b/.test(joined)) used.add('foco');
+            if (/\btrap\b/.test(joined)) used.add('trampa');
+            return used;
+        }
+
+        function translatePoeRegexToEs(regexStrict, regexBroad, usedWeapons) {
+            if (!regexStrict && !regexBroad) return { regexStrictEs: '', regexBroadEs: '' };
+
+            const parseTokens = (str) => {
+                const out = [];
+                const re = /"([^"]+)"|(\S+)/g;
+                let m;
+                while ((m = re.exec(str || ''))) out.push(m[1] !== undefined ? m[1] : m[2]);
+                return out;
+            };
+            const strictTokens = parseTokens(regexStrict);
+            const broadTokens = parseTokens(regexBroad);
+            const rawExcl = strictTokens.find(t => t.startsWith('!')) || '';
+            const rawIncl = broadTokens.find(t => !t.startsWith('!')) || strictTokens.find(t => !t.startsWith('!')) || '';
+            if (!rawIncl) return { regexStrictEs: '', regexBroadEs: '' };
+
+            // Full PoE 2 1.0 ES weapon/offhand exclusion list
+            const allWeaponsEs = ['arco', 'ballesta', 'maza', 'bast.n', 'b.culo', 'espada', 'daga', 'hacha', 'lanza', 'varita', 'cetro', 'mangual', 'talism.n', 'foco', 'trampa'];
+            const exclParts = [];
+            const seenExcl = new Set();
+            const addExcl = (p) => { if (p && !seenExcl.has(p)) { seenExcl.add(p); exclParts.push(p); } };
+
+            // Map known non-weapon exclusions from EN
+            const lowExcl = rawExcl.toLowerCase();
+            if (/regen/.test(lowExcl)) addExcl('regener');
+            if (/block/.test(lowExcl)) addExcl('bloqueo');
+            if (/armour:/.test(lowExcl)) addExcl('armadura:');
+            if (/accuracy/.test(lowExcl)) addExcl('precisi.n');
+            if (/energy shield/.test(lowExcl)) addExcl('escudo de e');
+
+            // Always exclude all weapon types NOT used by this build
+            for (const w of allWeaponsEs) {
+                if (!usedWeapons.has(w)) addExcl(w);
+            }
+
+            // Translate EN inclusion clauses into safe ES tooltip regexes
+            const inclParts = [];
+            const seenIncl = new Set();
+            const addIncl = (p) => { if (p && !seenIncl.has(p)) { seenIncl.add(p); inclParts.push(p); } };
+            const clauses = rawIncl.split('|').map(c => c.trim()).filter(Boolean);
+            for (const c of clauses) {
+                const lc = c.toLowerCase();
+                if (/^resi/.test(lc)) addIncl('resiste');
+                else if (/10%.*mov/.test(lc)) addIncl('10%.*mov');
+                else if (/\(10\|15\)%.*mov/.test(lc)) addIncl('(10|15)%.*mov');
+                else if (/\\d\+%.*mov|mov/.test(lc)) addIncl('\\d+%.*mov');
+                else if (/ph.*da/.test(lc)) addIncl('da.o f.sico');
+                else if (/cfl.*da/.test(lc)) { addIncl('da.o de fr.o'); addIncl('da.o de fuego'); addIncl('da.o de rayo'); }
+                else if (/\\d l\.\+da|light.*da/.test(lc)) addIncl('da.o de rayo');
+                else if (/cold.*da/.test(lc)) addIncl('da.o de fr.o');
+                else if (/fire.*da/.test(lc)) addIncl('da.o de fuego');
+                else if (/ee skills|melee/.test(lc)) addIncl('cuerpo a cuerpo');
+                else if (/ills\$|ion skills|all a/.test(lc)) addIncl('\\+.*habilid');
+                else if (/ck spe/.test(lc)) addIncl('velocidad de ataque');
+                else if (/evasion/.test(lc)) addIncl('evasi.n');
+                else if (/spirit/.test(lc)) addIncl('esp.ritu');
+                else if (/life/.test(lc)) addIncl('vida');
+                else if (/mana/.test(lc)) addIncl('man.');
+                else if (/energy shield|es\b/.test(lc)) addIncl('escudo de e');
+                // Intentionally NEVER emit bare destreza/fuerza/inteligencia
+            }
+            if (inclParts.length === 0) return { regexStrictEs: '', regexBroadEs: '' };
+
+            const inclStr = `"${inclParts.join('|')}"`;
+            let strictStr = `"!${exclParts.join('|')}" ${inclStr}`;
+            // Safety trim to guarantee <= 250 chars
+            if (strictStr.length > 250) {
+                const compactExcl = allWeaponsEs.filter(w => !usedWeapons.has(w));
+                strictStr = `"!${compactExcl.join('|')}" ${inclStr}`;
+            }
+            if (strictStr.length > 250) strictStr = '';
+            return {
+                regexStrictEs: strictStr || inclStr,
+                regexBroadEs: strictStr ? inclStr : '',
+            };
+        }
+
+        function extractAscendancyFromText(txt) {
+            const m = txt.match(/Ascendancy Order\s*\n([\s\S]{10,500}?)(?=\n(?:---|===|>>>)|\n\n\n|$)/i);
+            if (!m) return [];
+            const lines = m[1].split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 2 && !/^(Then|Next|And|Or)$/i.test(l));
+            const out = [];
+            for (let i = 0; i < lines.length && out.length < 4; i++) {
+                const nameLine = lines[i];
+                if (/^[A-Z][A-Za-z' -]{2,32}$/.test(nameLine)) {
+                    const note = (lines[i + 1] && !/^[A-Z][A-Za-z' -]{2,32}$/.test(lines[i + 1])) ? lines[++i] : 'Recomendado en la guía';
+                    out.push({ order: `${out.length + 1}°`, name: nameLine, note: note.slice(0, 120) });
+                }
+            }
+            return out;
+        }
+
         function extractRotationSnippet(restText, patterns) {
             const lines = String(restText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
             for (const pat of patterns) {
@@ -3834,6 +3975,8 @@ REGLAS ESTRICTAS (NO ROMPER):
 
             const { regexStrict, regexBroad } = extractVendorRegexFromText(infoBlock || txt);
             const questRewards = extractQuestRewardsFromText(infoBlock || txt);
+            const extractedAsc = extractAscendancyFromText(txt);
+            const allGearNamesForWeaponDetect = [];
 
             // Parse variants
             const varRegex = /================ VARIANTE \d+:\s*(.+?)\s*================\n([\s\S]*?)(?=\n================ VARIANTE \d+:|$)/g;
@@ -3954,6 +4097,10 @@ REGLAS ESTRICTAS (NO ROMPER):
                 const restText = restSec ? restSec[1].trim() : '';
                 const clearRotation = extractRotationSnippet(restText, [/map clear/i, /aoe rotation/i, /^clear(?:ing)?$/i, /how it plays/i]);
                 const bossRotation = extractRotationSnippet(restText, [/single target/i, /boss rotation/i, /^boss(?:ing)?$/i]);
+                const parsedGear = extractEquipmentPriority(restText);
+                for (const g of parsedGear) {
+                    if (/Main Hand|Off Hand/i.test(g.label)) allGearNamesForWeaponDetect.push(g.val);
+                }
 
                 const notes = [];
                 if (prioText) notes.push({ title: 'Prioridad de subida', text: prioText.slice(0, 280) });
@@ -3970,7 +4117,7 @@ REGLAS ESTRICTAS (NO ROMPER):
                     spiritBudget,
                     gems,
                     supports,
-                    gear: [{ label: 'Equipo:', val: 'Extraído sin IA — revisá la pestaña de Mobalytics para detalles de equipo.' }],
+                    gear: parsedGear.length > 0 ? parsedGear : [{ label: 'Equipo:', val: 'Mantener equipo de etapa anterior (ver Mobalytics).' }],
                     notes,
                     clearRotation: clearRotation || 'Ver rotación en la guía',
                     bossRotation: bossRotation || 'Ver rotación en la guía',
@@ -3986,6 +4133,9 @@ REGLAS ESTRICTAS (NO ROMPER):
                 }
             }
 
+            const usedWeapons = detectUsedWeapons(allGearNamesForWeaponDetect, rawTitle);
+            const { regexStrictEs, regexBroadEs } = translatePoeRegexToEs(regexStrict, regexBroad, usedWeapons);
+
             return {
                 id: slugifyId(cleanName),
                 name: cleanName,
@@ -3995,11 +4145,11 @@ REGLAS ESTRICTAS (NO ROMPER):
                 sourceUrl,
                 regexStrict,
                 regexBroad,
-                regexStrictEs: '',
-                regexBroadEs: '',
+                regexStrictEs,
+                regexBroadEs,
                 links: allLinks,
                 questRewards,
-                ascendancy: [{ order: '1°', name: 'Ver guía', note: 'Importado directo sin IA' }],
+                ascendancy: extractedAsc.length > 0 ? extractedAsc : [{ order: '1°', name: 'Ver guía', note: 'Sin sección Ascendancy Order explícita' }],
                 levelAlerts: [],
                 variants,
             };
