@@ -3777,20 +3777,37 @@ REGLAS ESTRICTAS (NO ROMPER):
         }
 
         function extractVendorRegexFromText(txt) {
-            const m = txt.match(/(?:vendor|vender)\s+regex[^\n]*\n+([^\n]*".+?"[^\n]*)/i);
-            if (!m) return { regexStrict: '', regexBroad: '' };
-            const line = m[1].trim().replace(/"(?=")/g, '" ');
-            const tokens = [];
-            const re = /"([^"]+)"/g;
-            let tm;
-            while ((tm = re.exec(line))) tokens.push(tm[1]);
-            if (tokens.length >= 2 && tokens[0].startsWith('!')) {
-                return { regexStrict: `"${tokens[0]}" "${tokens[1]}"`, regexBroad: `"${tokens[1]}"` };
+            const s = String(txt || '');
+            const headingRe = /(?:vendor|vender)\s+(?:item\s+)?regex/gi;
+            let hm;
+            while ((hm = headingRe.exec(s))) {
+                const windowText = s.slice(hm.index, hm.index + 800);
+                const quotedLines = [];
+                for (const line of windowText.split(/\r?\n/)) {
+                    const trimmed = line.trim();
+                    if (!trimmed || !trimmed.includes('"')) continue;
+                    if (/^(?:copy|these|make sure|strict|more inclusive|vendor|vender|leveling|loot filter|use the provided)/i.test(trimmed)) continue;
+                    const norm = trimmed.replace(/"(?=")/g, '" ');
+                    if (/^".+"$/.test(norm)) quotedLines.push(norm);
+                    if (quotedLines.length >= 2) break;
+                }
+                if (quotedLines.length === 0) continue;
+
+                // Case 1: first line has glued "!excl" "incl"
+                const tokens = [];
+                const re = /"([^"]+)"/g;
+                let tm;
+                while ((tm = re.exec(quotedLines[0]))) tokens.push(tm[1]);
+                if (tokens.length >= 2 && tokens[0].startsWith('!')) {
+                    return { regexStrict: `"${tokens[0]}" "${tokens[1]}"`, regexBroad: `"${tokens[1]}"` };
+                }
+                // Case 2: two separate regex lines (Strict + More inclusive)
+                if (quotedLines.length >= 2) {
+                    return { regexStrict: quotedLines[0], regexBroad: quotedLines[1] };
+                }
+                return { regexStrict: quotedLines[0], regexBroad: '' };
             }
-            if (tokens.length === 1 && !tokens[0].startsWith('!')) {
-                return { regexStrict: `"${tokens[0]}"`, regexBroad: '' };
-            }
-            return { regexStrict: normalizePoeRegex(line), regexBroad: '' };
+            return { regexStrict: '', regexBroad: '' };
         }
 
         function extractQuestRewardsFromText(txt) {
@@ -4041,15 +4058,21 @@ REGLAS ESTRICTAS (NO ROMPER):
         }
 
         function extractAscendancyFromText(txt) {
-            const m = txt.match(/Ascendancy Order\s*\n([\s\S]{10,500}?)(?=\n(?:---|===|>>>)|\n\n\n|$)/i);
+            const m = txt.match(/Ascendancy Order:?\s*\n([\s\S]{10,1600}?)(?=\n(?:WEAPON SETS|Passive Tree|FREE JEWELLER|QUEST REWARD|---|===|>>>)|\n\n\n|$)/i);
             if (!m) return [];
-            const lines = m[1].split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 2 && !/^(Then|Next|And|Or)$/i.test(l));
+            const lines = m[1].split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 2 && !/^(Then|Next|And|Or|The order is|My suggested)/i.test(l));
             const out = [];
             for (let i = 0; i < lines.length && out.length < 4; i++) {
-                const nameLine = lines[i];
-                if (/^[A-Z][A-Za-z' -]{2,32}$/.test(nameLine)) {
-                    const note = (lines[i + 1] && !/^[A-Z][A-Za-z' -]{2,32}$/.test(lines[i + 1])) ? lines[++i] : 'Recomendado en la guía';
-                    out.push({ order: `${out.length + 1}°`, name: nameLine, note: note.slice(0, 120) });
+                const line = lines[i];
+                const numM = line.match(/^(\d)\.\s+([A-Z][A-Za-z' -]{2,36})$/);
+                if (numM) {
+                    const note = (lines[i + 1] && !/^\d\.\s+/.test(lines[i + 1])) ? lines[++i] : 'Recomendado en la guía';
+                    out.push({ order: `${numM[1]}°`, name: numM[2].trim(), note: smartTruncate(note, 110) });
+                    continue;
+                }
+                if (/^[A-Z][A-Za-z' -]{2,32}$/.test(line)) {
+                    const note = (lines[i + 1] && !/^[A-Z][A-Za-z' -]{2,32}$/.test(lines[i + 1]) && !/^\d\.\s+/.test(lines[i + 1])) ? lines[++i] : 'Recomendado en la guía';
+                    out.push({ order: `${out.length + 1}°`, name: line, note: smartTruncate(note, 110) });
                 }
             }
             return out;
@@ -4084,13 +4107,13 @@ REGLAS ESTRICTAS (NO ROMPER):
             return '';
         }
 
-        function extractStructuredNotes(restText, prioText, gems) {
+        function extractStructuredNotes(restText, prioText, gems, variantLabel = '') {
             const notes = [];
             const lines = String(restText || '').split(/\r?\n/).map(l => l.trim());
-            const isBoilerplate = (t) => /this build is designed to get you from the start|the above stats are by no means|favorite the guide at the top|follow my profile|you won't reasonably get items/i.test(t);
-            const isHeading = (l) => /^(Pre-Requisites|Overview|Campaign Rewards|Equipment|Equipment Priority|Attribute Priority|Stat Priorities|Mobility|Rotation|How [Ii]t Plays|Gem Progression|Crafting|Notes|Jewels|Flasks?|Charms?|Ascendancy|Changelog|FAQ|Playstyle)$/i.test(l);
+            const isBoilerplate = (t) => /this build is designed to get you from the start|the above stats are by no means|favorite the guide at the top|follow my profile|you won't reasonably get items|^Equipment\s+Set\s*\d|^Equipment Priority/i.test(t);
+            const isHeading = (l) => /^(Pre-Requisites|Overview|Campaign Rewards|Equipment|Equipment Priority|Attribute Priority|Stat Priorities|Mobility|Rotation|How [Ii]t Plays|Gem Progression|Crafting|Notes|Jewels|Flasks?|Charms?|Ascendancy|Changelog|FAQ|Playstyle|Passive Tree|FREE JEWELLER|QUEST REWARD|ASCENDANCY ORDER|WEAPON SETS)/i.test(l) || /^(?:ACT\s*\d|ENDGAME\s*[–—-]).*$/i.test(l);
 
-            const collectSection = (headingRe, maxLines = 8) => {
+            const collectSection = (headingRe, maxLines = 10) => {
                 const start = lines.findIndex(l => headingRe.test(l));
                 if (start < 0) return [];
                 const out = [];
@@ -4103,7 +4126,21 @@ REGLAS ESTRICTAS (NO ROMPER):
                 return out;
             };
 
-            // 1. Real stage Overview (skip boilerplate intro)
+            // 1. Variant-specific "ACT X SKILL USAGE:" or "ENDGAME – ...:" section (e.g. AnimePrincess guides)
+            const vLow = String(variantLabel || '').toLowerCase();
+            let usageRe = null;
+            const actM = vLow.match(/act\s*(\d)/);
+            if (actM) usageRe = new RegExp(`^ACT\\s*${actM[1]}\\s+SKILL\\s+USAGE:?$`, 'i');
+            else if (/spark/.test(vLow)) usageRe = /^ENDGAME\s*[–—-]\s*SPARK/i;
+            else if (/comet|coa|coea|ailment/.test(vLow)) usageRe = /^ENDGAME\s*[–—-]\s*CAST ON ELEMENTAL/i;
+            if (usageRe) {
+                const usageLines = collectSection(usageRe, 14);
+                if (usageLines.length > 0) {
+                    notes.push({ title: `Uso de skills (${variantLabel})`, text: colorizeGemsInText(smartTruncate(usageLines.join(' '), 480), gems) });
+                }
+            }
+
+            // 2. Real stage Overview (skip boilerplate intro)
             const overviewLines = collectSection(/^Overview$/i, 10);
             if (overviewLines.length > 0) {
                 const joined = smartTruncate(overviewLines.join(' '), 420);
@@ -4112,7 +4149,7 @@ REGLAS ESTRICTAS (NO ROMPER):
                 }
             }
 
-            // 2. Prioridad de subida (clean, never cut mid-word)
+            // 3. Prioridad de subida (clean, never cut mid-word)
             if (prioText) {
                 const cleanPrio = smartTruncate(
                     prioText.replace(/These are just a guideline[\s\S]*$/i, '').replace(/\s+/g, ' ').trim(),
@@ -4123,7 +4160,7 @@ REGLAS ESTRICTAS (NO ROMPER):
                 }
             }
 
-            // 3. Stat & Attribute Priorities
+            // 4. Stat & Attribute Priorities
             const attrLines = collectSection(/^Attribute Priority$/i, 4);
             const statLines = collectSection(/^Stat Priorities$/i, 10);
             if (attrLines.length > 0 || statLines.length > 0) {
@@ -4133,7 +4170,7 @@ REGLAS ESTRICTAS (NO ROMPER):
                 notes.push({ title: 'Prioridad de stats', text: parts.join(' • ') });
             }
 
-            // 4. Fallback if no Overview / Stats found
+            // 5. Fallback if no structured section found (never dump Equipment Priority table)
             if (notes.length === 0) {
                 const fallback = String(restText || '')
                     .split(/\n{2,}/)
@@ -4178,7 +4215,7 @@ REGLAS ESTRICTAS (NO ROMPER):
             const allLinks = parseLinksBlock(guiaLinksMatch ? guiaLinksMatch[1] : '');
             const seenUrls = new Set(allLinks.map(l => l.url));
 
-            const { regexStrict, regexBroad } = extractVendorRegexFromText(infoBlock || txt);
+            const { regexStrict, regexBroad } = extractVendorRegexFromText(txt);
             const questRewards = extractQuestRewardsFromText(infoBlock || txt);
             const extractedAsc = extractAscendancyFromText(txt);
             const allGearNamesForWeaponDetect = [];
@@ -4301,8 +4338,10 @@ REGLAS ESTRICTAS (NO ROMPER):
                 const restSec = vBody.match(/--- RESTO_CONTENIDO_VARIANTE ---\n([\s\S]*?)(?=\n--- ICONOS_DETECTADOS ---|$)/);
                 const restText = restSec ? restSec[1].trim() : '';
                 applyUpgradePriorityRanks(gems, prioText);
-                const rawClearRot = extractRotationSnippet(restText, [/map clear/i, /aoe rotation/i, /^clear(?:ing)?$/i, /how it plays/i]);
-                const rawBossRot = extractRotationSnippet(restText, [/single target/i, /boss rotation/i, /^boss(?:ing)?$/i]);
+                const rawClearRot = extractRotationSnippet(restText, [/map clear/i, /aoe rotation/i, /^clear(?:ing)?$/i, /how it plays/i])
+                    || extractRotationSnippet(infoBlock, [/campaign\s*[–—-]\s*ember/i, /endgame\s*[–—-]\s*spark/i, /how it plays/i]);
+                const rawBossRot = extractRotationSnippet(restText, [/single target/i, /boss rotation/i, /^boss(?:ing)?$/i])
+                    || extractRotationSnippet(infoBlock, [/bossing rotation/i, /boss rotation/i, /single target/i]);
                 const clearRotation = rawClearRot ? colorizeGemsInText(rawClearRot, gems) : '';
                 const bossRotation = rawBossRot ? colorizeGemsInText(rawBossRot, gems) : '';
                 const parsedGear = extractEquipmentPriority(restText);
@@ -4319,7 +4358,7 @@ REGLAS ESTRICTAS (NO ROMPER):
                     criticalWarning = '⚠️ Esta etapa usa <strong>Blood Magic / Blood Price</strong> — asegurá buena recuperación de Life antes de equiparlo.';
                 }
 
-                const notes = extractStructuredNotes(restText, prioText, gems);
+                const notes = extractStructuredNotes(restText, prioText, gems, vName);
                 const compactGear = parsedGear.length > 6 ? parsedGear.slice(0, 6) : parsedGear;
 
                 variants.push({
