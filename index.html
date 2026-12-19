@@ -938,7 +938,11 @@
             document.getElementById('rotation-card').className = `bg-poe-card border ${theme.rotBorder} rounded-2xl p-3 2xl:p-3.5 shrink-0`;
             document.getElementById('variant-gems-title').className = `text-xs font-extrabold uppercase tracking-wider ${theme.heading} flex items-center gap-1.5 truncate`;
             document.getElementById('variant-rotation-title').className = `text-xs font-extrabold uppercase tracking-wider ${theme.heading} flex items-center gap-1.5`;
-            document.getElementById('asc-title').className = `font-extrabold uppercase ${theme.heading} block mb-1`;
+            const ascTitleEl = document.getElementById('asc-title');
+            ascTitleEl.className = `font-extrabold uppercase ${theme.heading} block mb-1`;
+            ascTitleEl.textContent = build.ascendancyName
+                ? `⚡ Ascendencia — ${build.ascendancyName} (Orden Trials):`
+                : '⚡ Ascendencia (Orden Trials):';
 
             // Renderizar checkboxes de jefes según progreso + elecciones recomendadas de la build (questRewards)
             document.querySelectorAll('.boss-check').forEach(cb => {
@@ -4051,6 +4055,98 @@ REGLAS ESTRICTAS (NO ROMPER):
             return out;
         }
 
+        function smartTruncate(text, maxLen = 320) {
+            const clean = String(text || '').replace(/\s+/g, ' ').trim();
+            if (clean.length <= maxLen) return clean;
+            const cut = clean.slice(0, maxLen);
+            const lastDot = cut.lastIndexOf('. ');
+            if (lastDot > maxLen * 0.55) return cut.slice(0, lastDot + 1).trim();
+            const lastSpace = cut.lastIndexOf(' ');
+            return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trim() + '…';
+        }
+
+        function detectAscendancyName(title, infoBlock) {
+            const ascList = [
+                'Master At Arms', 'Spirit Walker', 'Martial Artist',
+                'Acolyte of Chayula', 'Smith of Kitava', 'Gemling Legionnaire',
+                'Blood Mage', 'Stormweaver', 'Chronomancer', 'Infernalist', 'Lich',
+                'Invoker', 'Amazon', 'Ritualist', 'Deadeye', 'Pathfinder',
+                'Titan', 'Warbringer', 'Witchhunter', 'Tactician',
+                'Assassin', 'Trickster', 'Saboteur', 'Gladiator', 'Slayer', 'Champion',
+            ];
+            const haystacks = [String(title || ''), String(infoBlock || '')];
+            for (const h of haystacks) {
+                for (const name of ascList) {
+                    const re = new RegExp(`\\b${name.replace(/\s+/g, '\\s+')}\\b`, 'i');
+                    if (re.test(h)) return name;
+                }
+            }
+            return '';
+        }
+
+        function extractStructuredNotes(restText, prioText, gems) {
+            const notes = [];
+            const lines = String(restText || '').split(/\r?\n/).map(l => l.trim());
+            const isBoilerplate = (t) => /this build is designed to get you from the start|the above stats are by no means|favorite the guide at the top|follow my profile|you won't reasonably get items/i.test(t);
+            const isHeading = (l) => /^(Pre-Requisites|Overview|Campaign Rewards|Equipment|Equipment Priority|Attribute Priority|Stat Priorities|Mobility|Rotation|How [Ii]t Plays|Gem Progression|Crafting|Notes|Jewels|Flasks?|Charms?|Ascendancy|Changelog|FAQ|Playstyle)$/i.test(l);
+
+            const collectSection = (headingRe, maxLines = 8) => {
+                const start = lines.findIndex(l => headingRe.test(l));
+                if (start < 0) return [];
+                const out = [];
+                for (let i = start + 1; i < lines.length && out.length < maxLines; i++) {
+                    const l = lines[i];
+                    if (!l) continue;
+                    if (isHeading(l)) break;
+                    if (!isBoilerplate(l)) out.push(l);
+                }
+                return out;
+            };
+
+            // 1. Real stage Overview (skip boilerplate intro)
+            const overviewLines = collectSection(/^Overview$/i, 10);
+            if (overviewLines.length > 0) {
+                const joined = smartTruncate(overviewLines.join(' '), 420);
+                if (joined.length > 25) {
+                    notes.push({ title: 'Resumen de esta etapa', text: colorizeGemsInText(joined, gems) });
+                }
+            }
+
+            // 2. Prioridad de subida (clean, never cut mid-word)
+            if (prioText) {
+                const cleanPrio = smartTruncate(
+                    prioText.replace(/These are just a guideline[\s\S]*$/i, '').replace(/\s+/g, ' ').trim(),
+                    280
+                );
+                if (cleanPrio.length > 10) {
+                    notes.push({ title: 'Prioridad de subida', text: colorizeGemsInText(cleanPrio, gems) });
+                }
+            }
+
+            // 3. Stat & Attribute Priorities
+            const attrLines = collectSection(/^Attribute Priority$/i, 4);
+            const statLines = collectSection(/^Stat Priorities$/i, 10);
+            if (attrLines.length > 0 || statLines.length > 0) {
+                const parts = [];
+                if (attrLines.length > 0) parts.push(`<strong>Atributos:</strong> ${attrLines.join(', ')}`);
+                if (statLines.length > 0) parts.push(`<strong>Stats clave:</strong> ${statLines.join(', ')}`);
+                notes.push({ title: 'Prioridad de stats', text: parts.join(' • ') });
+            }
+
+            // 4. Fallback if no Overview / Stats found
+            if (notes.length === 0) {
+                const fallback = String(restText || '')
+                    .split(/\n{2,}/)
+                    .map(p => p.replace(/\s+/g, ' ').trim())
+                    .find(p => p.length > 45 && !isBoilerplate(p));
+                if (fallback) notes.push({ title: 'Notas de la guía', text: colorizeGemsInText(smartTruncate(fallback, 320), gems) });
+            }
+            if (notes.length === 0) {
+                notes.push({ title: 'Resumen (sin IA)', text: 'Etapa extraída directamente del .txt de Mobalytics.' });
+            }
+            return notes;
+        }
+
         function extractRotationSnippet(restText, patterns) {
             const lines = String(restText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
             for (const pat of patterns) {
@@ -4070,10 +4166,14 @@ REGLAS ESTRICTAS (NO ROMPER):
             const sourceUrl = urlMatch ? cleanUrlValue(urlMatch[1]) : '';
             const rawTitle = titleMatch ? titleMatch[1].trim() : 'Mobalytics PoE 2 Build';
             const cleanName = rawTitle.replace(/\s*-\s*PoE 2 .*$/i, '').replace(/^\[\d+\.\d+\]\s*/, '').trim().slice(0, 70) || rawTitle.slice(0, 70);
-            const { classBadge, theme } = detectClassAndTheme(rawTitle);
+            const { classBadge: baseClassBadge, theme } = detectClassAndTheme(rawTitle);
 
             const infoEnd = txt.indexOf('================ FIN_INFO_GENERAL_GUIA');
             const infoBlock = infoEnd > 0 ? txt.slice(0, infoEnd) : '';
+            const ascendancyName = detectAscendancyName(rawTitle, infoBlock);
+            const classBadge = ascendancyName
+                ? `${baseClassBadge.replace(/\s*•\s*1\.0$/, '').split('/')[0].trim()} • ${ascendancyName}`
+                : baseClassBadge;
             const guiaLinksMatch = infoBlock.match(/--- LINKS_UTILES_GUIA ---\n([\s\S]*?)(?=\n---|\n================|$)/);
             const allLinks = parseLinksBlock(guiaLinksMatch ? guiaLinksMatch[1] : '');
             const seenUrls = new Set(allLinks.map(l => l.url));
@@ -4219,11 +4319,8 @@ REGLAS ESTRICTAS (NO ROMPER):
                     criticalWarning = '⚠️ Esta etapa usa <strong>Blood Magic / Blood Price</strong> — asegurá buena recuperación de Life antes de equiparlo.';
                 }
 
-                const notes = [];
-                if (prioText) notes.push({ title: 'Prioridad de subida', text: prioText.slice(0, 280) });
-                const firstPara = restText.split(/\n{2,}/).map(p => p.replace(/\s+/g, ' ').trim()).find(p => p.length > 40);
-                if (firstPara) notes.push({ title: 'Notas de la guía', text: firstPara.slice(0, 280) });
-                if (notes.length === 0) notes.push({ title: 'Resumen (sin IA)', text: 'Etapa extraída directamente del .txt de Mobalytics.' });
+                const notes = extractStructuredNotes(restText, prioText, gems);
+                const compactGear = parsedGear.length > 6 ? parsedGear.slice(0, 6) : parsedGear;
 
                 variants.push({
                     id: vId,
@@ -4234,7 +4331,7 @@ REGLAS ESTRICTAS (NO ROMPER):
                     spiritBudget,
                     gems,
                     supports,
-                    gear: parsedGear.length > 0 ? parsedGear : [{ label: 'Equipo:', val: 'Mantener equipo de etapa anterior (ver Mobalytics).' }],
+                    gear: compactGear.length > 0 ? compactGear : [{ label: 'Equipo:', val: 'Mantener equipo de etapa anterior (ver Mobalytics).' }],
                     ...(equipmentDetail ? { equipmentDetail } : {}),
                     ...(criticalWarning ? { criticalWarning } : {}),
                     notes,
@@ -4274,7 +4371,8 @@ REGLAS ESTRICTAS (NO ROMPER):
                 regexBroadEs,
                 links: cleanLinks,
                 questRewards,
-                ascendancy: extractedAsc.length > 0 ? extractedAsc : [{ order: '1°', name: 'Ver guía', note: 'Sin sección Ascendancy Order explícita' }],
+                ascendancyName,
+                ascendancy: extractedAsc.length > 0 ? extractedAsc : [{ order: '1°', name: ascendancyName || 'Ver guía', note: ascendancyName ? 'Ver orden de nodos en la guía' : 'Sin sección Ascendancy Order explícita' }],
                 levelAlerts,
                 variants,
             };
