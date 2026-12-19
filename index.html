@@ -431,8 +431,8 @@
         <div class="bg-poe-card border border-poe-border rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
             <div class="flex items-center justify-between px-5 py-3.5 border-b border-poe-border">
                 <div>
-                    <h3 class="text-sm font-black text-white uppercase tracking-wider">Importar Build desde Mobalytics (JSON)</h3>
-                    <p class="text-xs text-slate-400">Copiá el Prompt Maestro, dáselo a Gemini junto con la guía y pegá el JSON resultante.</p>
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider">Importar Build desde Mobalytics <span class="text-amber-300">(rama experimental sin IA)</span></h3>
+                    <p class="text-xs text-slate-400">Cargá el <code class="text-sky-300">mobalytics-build-completa.txt</code> directo sin usar Gemini, o pegá un JSON como siempre.</p>
                 </div>
                 <button type="button" onclick="closeImportModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
             </div>
@@ -448,6 +448,20 @@
                     </div>
                     <p class="text-slate-300 leading-relaxed">
                         Abrí la guía en Mobalytics, apretá <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">F12</kbd> → pestaña <strong>Console</strong> → pegá el script y apretá <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">Enter</kbd> (si Chrome pide confirmación, escribí <code class="text-amber-300">allow pasting</code>). Recorre todas las pestañas solo y te descarga <strong>mobalytics-build-completa.txt</strong> con textos e iconos.
+                    </p>
+                </div>
+
+                <!-- Modo Directo SIN IA -->
+                <div class="bg-poe-cardInner border border-emerald-500/50 rounded-xl p-3.5 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-extrabold text-emerald-300 uppercase">⚡ Paso 2 (SIN IA) — Cargar mobalytics-build-completa.txt directo</span>
+                        <label class="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-poe-bg font-extrabold transition cursor-pointer">
+                            📂 Cargar .txt directo
+                            <input type="file" id="txt-file-input" accept=".txt,text/plain" onchange="loadTxtFile(event)" class="hidden">
+                        </label>
+                    </div>
+                    <p class="text-slate-300 leading-relaxed">
+                        Parsea 100% en tu navegador (sin Gemini, sin tokens): variantes, rangos de nivel, <strong>Skill Gems</strong>, <strong>Supports</strong> con orden exacto de <code>GEM_PRIORITY</code>, íconos por variante, <code>SPIRIT_BUDGET</code>, links, rotaciones, quest rewards y regex en inglés.
                     </p>
                 </div>
 
@@ -3633,14 +3647,20 @@ REGLAS ESTRICTAS (NO ROMPER):
             const errBox = document.getElementById('json-error-box');
             const diagBox = document.getElementById('json-diag-box');
             errBox.classList.add('hidden');
-            const cleaned = extractRawBuildJson(raw);
-            if (!cleaned) {
+            if (!raw || !raw.trim()) {
                 diagBox.classList.add('hidden');
                 return;
             }
+            const usingTxt = isMobalyticsTxt(raw);
             let parsed;
             try {
-                parsed = normalizeBuildJSON(JSON.parse(cleaned));
+                if (usingTxt) {
+                    parsed = normalizeBuildJSON(parseMobalyticsTxtToBuild(raw));
+                } else {
+                    const cleaned = extractRawBuildJson(raw);
+                    if (!cleaned) { diagBox.classList.add('hidden'); return; }
+                    parsed = normalizeBuildJSON(JSON.parse(cleaned));
+                }
             } catch (_) {
                 diagBox.classList.add('hidden');
                 return;
@@ -3652,15 +3672,16 @@ REGLAS ESTRICTAS (NO ROMPER):
             }
             const diag = analyzeBuildWarnings(parsed);
             diagBox.classList.remove('hidden');
+            const badge = usingTxt ? '⚡ .txt parseado SIN IA' : '✅ JSON verificado';
             if (diag.warnings.length === 0) {
                 diagBox.className = 'p-3 rounded-xl border font-semibold space-y-1 bg-emerald-950/50 border-emerald-500/40 text-emerald-200';
-                diagBox.innerHTML = `<div>✅ JSON verificado al 100% — <span class="text-emerald-300 font-bold">${escapeHtml(parsed.name)}</span> (${escapeHtml(diag.summary)})</div>`;
+                diagBox.innerHTML = `<div>${badge} — <span class="text-emerald-300 font-bold">${escapeHtml(parsed.name)}</span> (${escapeHtml(diag.summary)})</div>`;
             } else {
                 diagBox.className = 'p-3 rounded-xl border font-semibold space-y-2 bg-amber-950/40 border-amber-500/40 text-amber-200';
                 const repairBtn = diag.repairableIcons > 0
                     ? `<button type="button" onclick="autoRepairBuildIcons()" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-poe-bg font-black text-[0.7rem] cursor-pointer">✨ Completar ${diag.repairableIcons} ícono(s) faltantes</button>`
                     : '';
-                diagBox.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><span>⚠️ JSON válido con advertencias (${escapeHtml(diag.summary)}):</span>${repairBtn}</div><ul class="list-disc pl-4 space-y-0.5 text-[0.72rem] text-amber-100/90">${diag.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`;
+                diagBox.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><span>${badge} con advertencias (${escapeHtml(diag.summary)}):</span>${repairBtn}</div><ul class="list-disc pl-4 space-y-0.5 text-[0.72rem] text-amber-100/90">${diag.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`;
             }
         }
 
@@ -3675,6 +3696,326 @@ REGLAS ESTRICTAS (NO ROMPER):
                 s = `"${s}"`;
             }
             return s;
+        }
+
+        // =====================================================================
+        // PARSER DETERMINISTA SIN IA (.txt de Mobalytics -> JSON del HUD)
+        // =====================================================================
+        function isMobalyticsTxt(raw) {
+            if (!raw || typeof raw !== 'string') return false;
+            const t = raw.trim();
+            if (t.startsWith('{') || t.startsWith('[')) return false;
+            return /INFO_GENERAL_GUIA|SKILL_GEMS_CONFIGURADAS|>>> INICIO_CONTENIDO_PROPIO_VARIANTE/.test(t);
+        }
+
+        function slugifyId(str) {
+            return String(str || '').toLowerCase()
+                .replace(/\[[^\]]*\]/g, '')
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '')
+                .slice(0, 60) || ('build-' + Date.now());
+        }
+
+        function detectClassAndTheme(title) {
+            const t = String(title || '').toLowerCase();
+            if (/huntress|amazon|ritualist|spirit walker|ranger|deadeye|pathfinder/.test(t)) return { classBadge: 'Huntress / Ranger • 1.0', theme: 'emerald' };
+            if (/monk|invoker|acolyte|martial artist/.test(t)) return { classBadge: 'Monk • 1.0', theme: 'amber' };
+            if (/shadow|assassin|trickster/.test(t)) return { classBadge: 'Shadow • 1.0', theme: 'violet' };
+            if (/duelist|master at arms|gladiator|slayer|champion/.test(t)) return { classBadge: 'Duelist • 1.0', theme: 'rose' };
+            if (/sorceress|stormweaver|chronomancer|witch|infernalist|bloodmage/.test(t)) return { classBadge: 'Sorceress / Witch • 1.0', theme: 'sky' };
+            if (/warrior|titan|warbringer|merc|witchhunter|gemling|druid/.test(t)) return { classBadge: 'PoE 2 • 1.0', theme: 'amber' };
+            return { classBadge: 'PoE 2 • 1.0', theme: 'sky' };
+        }
+
+        function parseLevelRangeFromText(label, explicitRange) {
+            const combined = `${explicitRange && !/sin rango/i.test(explicitRange) ? explicitRange : ''} ${label || ''}`.trim();
+            const mRange = combined.match(/(?:lvl|level)\s*(\d+)\s*[-–—]\s*(\d+)/i);
+            if (mRange) return { min: Number(mRange[1]), max: Number(mRange[2]), hasExplicit: true };
+            const mPlus = combined.match(/(?:lvl|level\s*)?\b(\d{1,2})\+/i);
+            if (mPlus) return { min: Number(mPlus[1]), max: Number(mPlus[1]) + 15, hasExplicit: true };
+            const mActPair = combined.match(/\bA(?:ct\s*)?(\d)\s*(?:[-–—]|\+|and|&)\s*(?:A(?:ct\s*)?)?(\d)\b/i);
+            if (mActPair) {
+                const startMap = { 1: 1, 2: 16, 3: 32, 4: 46, 5: 55, 6: 60 };
+                const endMap = { 1: 15, 2: 31, 3: 45, 4: 54, 5: 59, 6: 65 };
+                return { min: startMap[mActPair[1]] || 1, max: endMap[mActPair[2]] || 65, hasExplicit: false };
+            }
+            const mAct = combined.match(/\bA(?:ct\s*)?(\d)\b/i);
+            if (mAct) {
+                const map = { 1: [1, 15], 2: [16, 31], 3: [32, 45], 4: [46, 54], 5: [55, 59], 6: [60, 65] };
+                const [mn, mx] = map[mAct[1]] || [1, 65];
+                return { min: mn, max: mx, hasExplicit: false };
+            }
+            const low = String(label || '').toLowerCase();
+            if (/starter|fresh|league start/.test(low) && !/endgame|end game/.test(low)) return { min: 1, max: 15, hasExplicit: false };
+            if (/campaign end|end of campaign/.test(low)) return { min: 55, max: 65, hasExplicit: false };
+            if (/\bearly\b/.test(low)) return { min: 66, max: 79, hasExplicit: false };
+            if (/\bmid\b/.test(low)) return { min: 80, max: 89, hasExplicit: false };
+            if (/\buber\b|\blate\b|full\s*screen|\bfinal\b|\bt1[56]\b/.test(low)) return { min: 90, max: 100, hasExplicit: false };
+            if (/end\s*game/.test(low)) return { min: 80, max: 100, hasExplicit: false };
+            return { min: 66, max: 85, hasExplicit: false };
+        }
+
+        function parseLinksBlock(blockText) {
+            const links = [];
+            const seen = new Set();
+            if (!blockText) return links;
+            for (const line of blockText.split(/\r?\n/)) {
+                const m = line.match(/^\s*\[([^\]]+)\]\s*(.*?)\s*=>\s*(https?:\/\/\S+)\s*$/i);
+                if (!m) continue;
+                const url = cleanUrlValue(m[3]);
+                if (!url || seen.has(url)) continue;
+                seen.add(url);
+                const rawCat = m[1].trim().toLowerCase();
+                const category = ['filter', 'trade', 'tree', 'video', 'guide', 'other'].includes(rawCat) ? rawCat : 'other';
+                links.push({ label: m[2].trim() || rawCat, url, category });
+            }
+            return links;
+        }
+
+        function extractVendorRegexFromText(txt) {
+            const m = txt.match(/(?:vendor|vender)\s+regex[^\n]*\n+([^\n]*".+?"[^\n]*)/i);
+            if (!m) return { regexStrict: '', regexBroad: '' };
+            const line = m[1].trim().replace(/"(?=")/g, '" ');
+            const tokens = [];
+            const re = /"([^"]+)"/g;
+            let tm;
+            while ((tm = re.exec(line))) tokens.push(tm[1]);
+            if (tokens.length >= 2 && tokens[0].startsWith('!')) {
+                return { regexStrict: `"${tokens[0]}" "${tokens[1]}"`, regexBroad: `"${tokens[1]}"` };
+            }
+            if (tokens.length === 1 && !tokens[0].startsWith('!')) {
+                return { regexStrict: `"${tokens[0]}"`, regexBroad: '' };
+            }
+            return { regexStrict: normalizePoeRegex(line), regexBroad: '' };
+        }
+
+        function extractQuestRewardsFromText(txt) {
+            const out = {};
+            const checks = [
+                { key: 'a2-reliquias', re: /valley of the titans[^.\n]{0,180}/i },
+                { key: 'a3-venom', re: /venom crypts?[^.\n]{0,180}/i },
+                { key: 'a4-whaka', re: /(?:whakapanu|great white one)[^.\n]{0,180}/i },
+                { key: 'a4-prison', re: /(?:abandoned prison|goddess of justice)[^.\n]{0,180}/i },
+                { key: 'a4-halls', re: /halls of the dead[^.\n]{0,180}/i },
+            ];
+            for (const c of checks) {
+                const m = txt.match(c.re);
+                if (m) out[c.key] = m[0].replace(/\s+/g, ' ').trim().slice(0, 90);
+            }
+            return out;
+        }
+
+        function extractRotationSnippet(restText, patterns) {
+            const lines = String(restText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            for (const pat of patterns) {
+                const idx = lines.findIndex(l => pat.test(l) && l.length < 75);
+                if (idx >= 0) {
+                    const snippet = lines.slice(idx + 1, idx + 4).filter(l => !/^[-=]{3,}/.test(l)).join(' ');
+                    if (snippet.length > 15) return snippet.slice(0, 260);
+                }
+            }
+            return '';
+        }
+
+        function parseMobalyticsTxtToBuild(rawTxt) {
+            const txt = String(rawTxt || '').replace(/\r\n/g, '\n');
+            const urlMatch = txt.match(/^URL:\s*(https?:\/\/\S+)/m);
+            const titleMatch = txt.match(/^TITULO:\s*(.+)$/m);
+            const sourceUrl = urlMatch ? cleanUrlValue(urlMatch[1]) : '';
+            const rawTitle = titleMatch ? titleMatch[1].trim() : 'Mobalytics PoE 2 Build';
+            const cleanName = rawTitle.replace(/\s*-\s*PoE 2 .*$/i, '').replace(/^\[\d+\.\d+\]\s*/, '').trim().slice(0, 70) || rawTitle.slice(0, 70);
+            const { classBadge, theme } = detectClassAndTheme(rawTitle);
+
+            const infoEnd = txt.indexOf('================ FIN_INFO_GENERAL_GUIA');
+            const infoBlock = infoEnd > 0 ? txt.slice(0, infoEnd) : '';
+            const guiaLinksMatch = infoBlock.match(/--- LINKS_UTILES_GUIA ---\n([\s\S]*?)(?=\n---|\n================|$)/);
+            const allLinks = parseLinksBlock(guiaLinksMatch ? guiaLinksMatch[1] : '');
+            const seenUrls = new Set(allLinks.map(l => l.url));
+
+            const { regexStrict, regexBroad } = extractVendorRegexFromText(infoBlock || txt);
+            const questRewards = extractQuestRewardsFromText(infoBlock || txt);
+
+            // Parse variants
+            const varRegex = /================ VARIANTE \d+:\s*(.+?)\s*================\n([\s\S]*?)(?=\n================ VARIANTE \d+:|$)/g;
+            const gemColors = ['sky', 'amber', 'emerald', 'violet', 'rose'];
+            const variants = [];
+            let vm;
+            while ((vm = varRegex.exec(txt))) {
+                const vName = vm[1].trim();
+                const vBody = vm[2];
+                const rangeMatch = vBody.match(/^RANGO_NIVEL_GUIA:\s*(.+)$/m);
+                const explicitRange = rangeMatch ? rangeMatch[1].trim() : '';
+                const rng = parseLevelRangeFromText(vName, explicitRange);
+
+                const spiritMatch = vBody.match(/^SPIRIT_BUDGET:\s*(.+)$/m);
+                const spiritBudget = spiritMatch ? spiritMatch[1].trim() : '';
+
+                // Icons strictly from this variant
+                const iconMap = new Map();
+                const iconSec = vBody.match(/--- ICONOS_DETECTADOS ---\n([\s\S]*?)(?=\n>>> FIN_CONTENIDO_PROPIO_VARIANTE|$)/);
+                if (iconSec) {
+                    for (const line of iconSec[1].split('\n')) {
+                        const im = line.match(/^\s*(.+?)\s*=>\s*(https?:\/\/\S+)\s*$/);
+                        if (im && !/BlankGem/i.test(im[2]) && !/NO_DETECTADO/i.test(im[2])) {
+                            iconMap.set(im[1].trim().toLowerCase(), cleanUrlValue(im[2]));
+                        }
+                    }
+                }
+
+                // Links from this variant (merge into build links)
+                const vLinksSec = vBody.match(/--- LINKS_UTILES_VARIANTE ---\n([\s\S]*?)\n--- FIN_LINKS_UTILES_VARIANTE ---/);
+                if (vLinksSec) {
+                    for (const lk of parseLinksBlock(vLinksSec[1])) {
+                        if (!seenUrls.has(lk.url)) { seenUrls.add(lk.url); allLinks.push(lk); }
+                    }
+                }
+
+                // GEM_PRIORITY exact (support, target) -> order
+                const gpQueue = new Map();
+                const gpUnlinked = new Map();
+                const gpSec = vBody.match(/--- GEM_PRIORITY ---\n([\s\S]*?)\n--- FIN_GEM_PRIORITY ---/);
+                if (gpSec) {
+                    for (const line of gpSec[1].split('\n')) {
+                        const gm = line.match(/^\s*(\d+)\.\s*(.+?)\s*->\s*(.+?)\s*$/);
+                        if (gm) {
+                            const key = `${gm[2].trim().toLowerCase()}||${gm[3].trim().toLowerCase()}`;
+                            if (!gpQueue.has(key)) gpQueue.set(key, []);
+                            gpQueue.get(key).push(`${gm[1]}°`);
+                        } else {
+                            const gu = line.match(/^\s*(\d+)\.\s*(.+?)\s*$/);
+                            if (gu) {
+                                const sk = gu[2].trim().toLowerCase();
+                                if (!gpUnlinked.has(sk)) gpUnlinked.set(sk, `${gu[1]}°`);
+                            }
+                        }
+                    }
+                }
+
+                // PRIORIDAD_SUBIDA_SKILLS
+                const prioSec = vBody.match(/--- PRIORIDAD_SUBIDA_SKILLS ---\n([\s\S]*?)\n--- FIN_PRIORIDAD_SUBIDA_SKILLS ---/);
+                const prioText = prioSec ? prioSec[1].trim() : '';
+
+                // SKILL_GEMS_CONFIGURADAS
+                const gems = [];
+                const supports = [];
+                const skillsSec = vBody.match(/--- SKILL_GEMS_CONFIGURADAS[^\n]*---\n([\s\S]*?)\n--- FIN_SKILL_GEMS_CONFIGURADAS ---/);
+                let currentSkillName = '';
+                let gIdx = 0;
+                const vId = 'v-' + (variants.length + 1);
+                if (skillsSec) {
+                    for (const rawLine of skillsSec[1].split('\n')) {
+                        const skillM = rawLine.match(/^\s*\d+\.\s*(.+)$/);
+                        if (skillM) {
+                            gIdx++;
+                            let full = skillM[1].trim();
+                            // Extract optional [Desbloqueo PJ (texto): level X]
+                            const unlM = full.match(/\[Desbloqueo PJ[^:\]]*:\s*(?:level|lvl)\s*(\d+)\]/i);
+                            const unlockLevel = unlM ? Number(unlM[1]) : null;
+                            // Extract optional (Gem Level X • Spirit Y)
+                            const metaM = full.match(/\(([^)]*(?:Gem Level|Spirit)[^)]*)\)/i);
+                            const tag = metaM ? metaM[1].replace(/Gem Level/i, 'Lv').replace(/\s*•\s*/g, ' ').trim().slice(0, 22) : 'Skill';
+                            const nameOnly = full
+                                .replace(/\s*\[[^\]]*\]/g, '')
+                                .replace(/\s*\([^)]*(?:Gem Level|Spirit|Set\s*\d)[^)]*\)/gi, '')
+                                .trim();
+                            currentSkillName = nameOnly;
+                            gems.push({
+                                id: `${vId}-g${gIdx}`,
+                                name: nameOnly,
+                                tag: tag || 'Skill',
+                                color: gemColors[(gIdx - 1) % gemColors.length],
+                                icon: iconMap.get(nameOnly.toLowerCase()) || '',
+                                unlockLevel,
+                                upgradeRank: null,
+                            });
+                            continue;
+                        }
+                        const supM = rawLine.match(/^\s+-\s+(.+)$/);
+                        if (supM && currentSkillName) {
+                            const supName = supM[1].replace(/\s*\[[^\]]*\]/g, '').trim();
+                            if (/^\(sin supports?\)$/i.test(supName) || /^none$/i.test(supName)) continue;
+                            const qKey = `${supName.toLowerCase()}||${currentSkillName.toLowerCase()}`;
+                            const q = gpQueue.get(qKey);
+                            let order = '';
+                            if (q && q.length > 0) order = q.shift();
+                            supports.push({
+                                id: `${vId}-s${supports.length + 1}`,
+                                name: supName,
+                                target: currentSkillName,
+                                order,
+                                icon: iconMap.get(supName.toLowerCase()) || '',
+                            });
+                        }
+                    }
+                }
+
+                // RESTO_CONTENIDO_VARIANTE for rotations & summary note
+                const restSec = vBody.match(/--- RESTO_CONTENIDO_VARIANTE ---\n([\s\S]*?)(?=\n--- ICONOS_DETECTADOS ---|$)/);
+                const restText = restSec ? restSec[1].trim() : '';
+                const clearRotation = extractRotationSnippet(restText, [/map clear/i, /aoe rotation/i, /^clear(?:ing)?$/i, /how it plays/i]);
+                const bossRotation = extractRotationSnippet(restText, [/single target/i, /boss rotation/i, /^boss(?:ing)?$/i]);
+
+                const notes = [];
+                if (prioText) notes.push({ title: 'Prioridad de subida', text: prioText.slice(0, 280) });
+                const firstPara = restText.split(/\n{2,}/).map(p => p.replace(/\s+/g, ' ').trim()).find(p => p.length > 40);
+                if (firstPara) notes.push({ title: 'Notas de la guía', text: firstPara.slice(0, 280) });
+                if (notes.length === 0) notes.push({ title: 'Resumen (sin IA)', text: 'Etapa extraída directamente del .txt de Mobalytics.' });
+
+                variants.push({
+                    id: vId,
+                    tabLabel: vName,
+                    title: vName,
+                    minLevel: rng.min,
+                    maxLevel: rng.max,
+                    spiritBudget,
+                    gems,
+                    supports,
+                    gear: [{ label: 'Equipo:', val: 'Extraído sin IA — revisá la pestaña de Mobalytics para detalles de equipo.' }],
+                    notes,
+                    clearRotation: clearRotation || 'Ver rotación en la guía',
+                    bossRotation: bossRotation || 'Ver rotación en la guía',
+                });
+            }
+
+            // Sort variants progressively by minLevel ascending (then maxLevel ascending)
+            variants.sort((a, b) => a.minLevel - b.minLevel || a.maxLevel - b.maxLevel);
+            // Fix overlapping adjacent ranges
+            for (let i = 1; i < variants.length; i++) {
+                if (variants[i - 1].minLevel < variants[i].minLevel && variants[i - 1].maxLevel >= variants[i].minLevel) {
+                    variants[i - 1].maxLevel = variants[i].minLevel - 1;
+                }
+            }
+
+            return {
+                id: slugifyId(cleanName),
+                name: cleanName,
+                author: 'Mobalytics (sin IA)',
+                classBadge,
+                theme,
+                sourceUrl,
+                regexStrict,
+                regexBroad,
+                regexStrictEs: '',
+                regexBroadEs: '',
+                links: allLinks,
+                questRewards,
+                ascendancy: [{ order: '1°', name: 'Ver guía', note: 'Importado directo sin IA' }],
+                levelAlerts: [],
+                variants,
+            };
+        }
+
+        function loadTxtFile(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                document.getElementById('json-input').value = String(reader.result || '');
+                runImportDiagnostics();
+                importBuildFromTextarea();
+            };
+            reader.readAsText(file, 'utf-8');
+            event.target.value = '';
         }
 
         function normalizeBuildJSON(data) {
@@ -3737,12 +4078,17 @@ REGLAS ESTRICTAS (NO ROMPER):
             const diagBox = document.getElementById('json-diag-box');
             errBox.classList.add('hidden');
 
-            const cleaned = extractRawBuildJson(raw);
+            const usingTxt = isMobalyticsTxt(raw);
             let parsed;
             try {
-                parsed = normalizeBuildJSON(JSON.parse(cleaned));
+                if (usingTxt) {
+                    parsed = normalizeBuildJSON(parseMobalyticsTxtToBuild(raw));
+                } else {
+                    const cleaned = extractRawBuildJson(raw);
+                    parsed = normalizeBuildJSON(JSON.parse(cleaned));
+                }
             } catch (e) {
-                errBox.textContent = `JSON inválido: ${e.message}`;
+                errBox.textContent = usingTxt ? `Error al parsear .txt: ${e.message}` : `JSON inválido: ${e.message}`;
                 errBox.classList.remove('hidden');
                 diagBox.classList.add('hidden');
                 return;
