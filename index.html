@@ -1793,6 +1793,7 @@
                 `);
             };
             addListBlock('🌟 Uniques clave', 'text-amber-300', d.uniques);
+            addListBlock('🧰 Lista completa de slots', 'text-slate-300', d.extraSlots);
             addListBlock('💠 Runas & Soul Cores', 'text-sky-300', d.runes);
             if (String(d.anoint || '').trim()) {
                 blocks.push(`
@@ -3889,6 +3890,9 @@ REGLAS ESTRICTAS (NO ROMPER):
             for (const k of ['set1', 'set2', 'set3']) {
                 if (setBuckets[k].length > 0) weaponSets[k] = setBuckets[k].join(' | ');
             }
+            const extraSlots = (parsedGear || []).length > 4
+                ? parsedGear.slice(4).map(g => `${g.label} ${g.val}`)
+                : [];
             const flasks = [];
             const charms = [];
             const lines = String(restText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -3908,6 +3912,7 @@ REGLAS ESTRICTAS (NO ROMPER):
             }
             const detail = {};
             if (Object.keys(weaponSets).length > 0) detail.weaponSets = weaponSets;
+            if (extraSlots.length > 0) detail.extraSlots = extraSlots;
             if (flasks.length > 0) detail.flasks = flasks.slice(0, 3);
             if (charms.length > 0) detail.charms = charms.slice(0, 3);
             return Object.keys(detail).length > 0 ? detail : null;
@@ -4190,7 +4195,7 @@ REGLAS ESTRICTAS (NO ROMPER):
                 const idx = lines.findIndex(l => pat.test(l) && l.length < 75);
                 if (idx >= 0) {
                     const snippet = lines.slice(idx + 1, idx + 4).filter(l => !/^[-=]{3,}/.test(l)).join(' ');
-                    if (snippet.length > 15) return snippet.slice(0, 260);
+                    if (snippet.length > 15) return smartTruncate(snippet, 260);
                 }
             }
             return '';
@@ -4359,7 +4364,7 @@ REGLAS ESTRICTAS (NO ROMPER):
                 }
 
                 const notes = extractStructuredNotes(restText, prioText, gems, vName);
-                const compactGear = parsedGear.length > 6 ? parsedGear.slice(0, 6) : parsedGear;
+                const compactGear = parsedGear.length > 4 ? parsedGear.slice(0, 4) : parsedGear;
 
                 variants.push({
                     id: vId,
